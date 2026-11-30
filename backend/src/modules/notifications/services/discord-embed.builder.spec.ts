@@ -68,7 +68,7 @@ describe('DiscordEmbedBuilder', () => {
 
     expect(message.content).toContain('Actualización de contrato');
     const embed = message.embeds[0];
-    expect(embed.color).toBe(16776960);
+    expect(embed.color).toBe(16753920);
     expect(embed.title).toBe('📋 Contrato al 80%');
     expect(embed.description).toContain('Proyecto A');
     expect(embed.description).toContain('Cliente A');
@@ -134,7 +134,7 @@ describe('DiscordEmbedBuilder', () => {
 
     const embed = message.embeds[0];
     expect(embed.title).toBe('Usuario creado');
-    expect(embed.color).toBe(3447003);
+    expect(embed.color).toBe(5763719);
 
     const fields = Object.fromEntries(
       embed.fields.map((f) => [f.name, f.value]),
@@ -195,6 +195,7 @@ describe('DiscordEmbedBuilder', () => {
 
     const embed = message.embeds[0];
     expect(embed.title).toBe('📋 Tareas estancadas');
+    expect(embed.color).toBe(16753920);
     expect(embed.description).toContain('3');
     expect(embed.fields).toHaveLength(1);
     expect(embed.fields[0].value).toContain('Días sin cambios: 6');
@@ -255,6 +256,7 @@ describe('DiscordEmbedBuilder', () => {
     );
 
     expect(message.embeds[0].title).toBe('📁 Proyectos sin actividad');
+    expect(message.embeds[0].color).toBe(16753920);
     expect(message.embeds[0].fields[0].value).toContain('Días sin cambios: 6');
   });
 
@@ -286,7 +288,7 @@ describe('DiscordEmbedBuilder', () => {
       'alertas',
     );
     expect(created.embeds[0].title).toBe('Cliente Creado');
-    expect(created.embeds[0].color).toBe(3447003);
+    expect(created.embeds[0].color).toBe(5763719);
     expect(created.content).not.toContain('ATENCIÓN REQUERIDA');
 
     const deleted = await builder.build(
@@ -294,7 +296,7 @@ describe('DiscordEmbedBuilder', () => {
       'alertas',
     );
     expect(deleted.embeds[0].title).toBe('Cliente Eliminado');
-    expect(deleted.embeds[0].color).toBe(3447003);
+    expect(deleted.embeds[0].color).toBe(15548997);
     expect(deleted.content).not.toContain('ATENCIÓN REQUERIDA');
   });
 

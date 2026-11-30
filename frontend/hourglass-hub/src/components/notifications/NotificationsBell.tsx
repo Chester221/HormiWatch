@@ -3,17 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Bell,
   BellOff,
-  Building2,
   Check,
   CheckCheck,
-  ClipboardList,
-  FileText,
-  FolderOpen,
   Inbox,
-  Server,
   Trash2,
-  Users,
-  type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -42,21 +35,10 @@ import {
 } from '@/hooks/useNotifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { getNotificationVisual } from '@/lib/notificationVisuals';
 
 type ReadFilter = 'all' | 'unread';
 type DateFilter = 'all' | 'today' | '7d' | '30d';
-
-const levelStyles: Record<string, string> = {
-  critical: 'bg-red-500/10 text-red-600 border-red-500/30',
-  warning: 'bg-amber-500/10 text-amber-600 border-amber-500/30',
-  info: 'bg-sky-500/10 text-sky-600 border-sky-500/30',
-};
-
-const levelDotStyles: Record<string, string> = {
-  critical: 'bg-red-500',
-  warning: 'bg-amber-500',
-  info: 'bg-sky-500',
-};
 
 const categoryLabels: Record<string, string> = {
   contracts: 'Contratos',
@@ -65,15 +47,6 @@ const categoryLabels: Record<string, string> = {
   users: 'Usuarios',
   system: 'Sistema',
   customers: 'Clientes',
-};
-
-const categoryIcons: Record<string, LucideIcon> = {
-  contracts: FileText,
-  projects: FolderOpen,
-  tasks: ClipboardList,
-  users: Users,
-  system: Server,
-  customers: Building2,
 };
 
 interface EmptyCopyInput {
@@ -116,12 +89,6 @@ function getEmptyCopy({
     title,
     description: 'Prueba a cambiar los filtros.',
   };
-}
-
-function normalizeLevel(level?: string | null): 'critical' | 'warning' | 'info' {
-  const normalized = String(level || 'info').toLowerCase();
-  if (normalized === 'critical' || normalized === 'warning') return normalized;
-  return 'info';
 }
 
 function formatRelative(iso?: string | null): string {
@@ -402,8 +369,12 @@ export function NotificationsBell() {
             >
               <div className="divide-y divide-border">
                 {filtered.map((n: AppNotification) => {
-                  const level = normalizeLevel(n.level);
-                  const CategoryIcon = categoryIcons[n.category] || Inbox;
+                  const visual = getNotificationVisual({
+                    eventKey: n.eventKey,
+                    level: n.level,
+                    category: n.category,
+                  });
+                  const EventIcon = visual.Icon;
                   return (
                     <div
                       key={n.id}
@@ -428,10 +399,10 @@ export function NotificationsBell() {
                       <div
                         className={cn(
                           'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-                          levelStyles[level],
+                          visual.containerClass,
                         )}
                       >
-                        <CategoryIcon className="h-4 w-4" />
+                        <EventIcon className="h-4 w-4" />
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -448,7 +419,7 @@ export function NotificationsBell() {
                             <span
                               className={cn(
                                 'h-1.5 w-1.5 shrink-0 rounded-full',
-                                levelDotStyles[level],
+                                visual.dotClass,
                               )}
                             />
                           )}
@@ -461,7 +432,7 @@ export function NotificationsBell() {
                             variant="outline"
                             className={cn(
                               'shrink-0 text-[10px] font-medium',
-                              levelStyles[level],
+                              visual.badgeClass,
                             )}
                           >
                             {categoryLabels[n.category] || n.category}
@@ -535,13 +506,21 @@ export function NotificationsBell() {
   );
 }
 
-export function LevelBadge({ level }: { level: string }) {
-  const normalized = normalizeLevel(level);
+export function LevelBadge({
+  level,
+  eventKey,
+  category,
+}: {
+  level: string;
+  eventKey?: string | null;
+  category?: string | null;
+}) {
+  const visual = getNotificationVisual({ eventKey, level, category });
   return (
     <span
       className={cn(
         'inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
-        levelStyles[normalized],
+        visual.badgeClass,
       )}
     >
       {level}

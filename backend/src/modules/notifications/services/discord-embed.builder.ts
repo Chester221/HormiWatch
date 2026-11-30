@@ -41,6 +41,15 @@ const COLORS: Record<DiscordChannelKey, number> = {
 /** Azul informativo para eventos que no son alertas (p. ej. clientes). */
 const COLOR_INFO = 3447003;
 
+const SEMANTIC_COLORS = {
+  create: 5763719, // verde
+  update: 3447003, // azul
+  delete: 15548997, // rojo
+  warning: 16753920, // naranja
+  critical: 16711680, // rojo intenso
+  info: 9807270, // gris/azul suave
+} as const;
+
 const FOOTER = {
   text: 'HormiWatch - Sistema de gestión de proyectos',
   icon_url: 'https://hormi-watch.vercel.app/favicon.ico',
@@ -218,15 +227,66 @@ export class DiscordEmbedBuilder {
     description: string,
     color: number,
     fields: DiscordEmbedField[],
+    event?: NotificationEvent,
   ): DiscordEmbed {
     return {
       title: this.value(title, 256),
       description: this.value(description, 4096),
-      color,
+      color: event ? this.embedColor(event, color) : color,
       fields,
       footer: FOOTER,
       timestamp: new Date().toISOString(),
     };
+  }
+
+  private isWarningEvent(key: string): boolean {
+    return (
+      key === 'tasks.stale' ||
+      key === 'projects.inactive' ||
+      key === 'contract.expiring' ||
+      key.startsWith('users.inactive') ||
+      key.startsWith('contract.threshold.') ||
+      key.startsWith('profile.incomplete')
+    );
+  }
+
+  private embedColor(event: NotificationEvent, fallback: number): number {
+    const key = String(event.key || '').toLowerCase();
+    const level = String(event.level || '').toLowerCase();
+
+    if (key === 'system.error' || key === 'auth.login.failed') {
+      return SEMANTIC_COLORS.critical;
+    }
+    if (key.endsWith('.deleted')) return SEMANTIC_COLORS.delete;
+    if (this.isWarningEvent(key)) return SEMANTIC_COLORS.warning;
+    if (key.endsWith('.created')) return SEMANTIC_COLORS.create;
+
+    // Decisiones explícitas del producto
+    if (key === 'task.completed') return SEMANTIC_COLORS.create;
+    if (key === 'task.cancelled' || key === 'contract.closed') {
+      return SEMANTIC_COLORS.warning;
+    }
+    if (key === 'project.assigned') return SEMANTIC_COLORS.update;
+
+    if (
+      key.endsWith('.updated') ||
+      key.endsWith('.role.changed') ||
+      key === 'auth.password.changed' ||
+      key.endsWith('.assigned') ||
+      key === 'task.in_progress' ||
+      key === 'task.pending' ||
+      key === 'contract.renewed' ||
+      key === 'contract.paused' ||
+      key.endsWith('.activated') ||
+      key.endsWith('.deactivated')
+    ) {
+      return SEMANTIC_COLORS.update;
+    }
+
+    if (level === 'critical') return SEMANTIC_COLORS.critical;
+    if (level === 'warning') return SEMANTIC_COLORS.warning;
+    if (level === 'info') return SEMANTIC_COLORS.info;
+    return fallback;
   }
 
   // ── Clientes (informativo, cualquier canal) ──────────────────────────────
@@ -266,6 +326,7 @@ export class DiscordEmbedBuilder {
               inline: true,
             },
           ],
+          event,
         ),
       ],
     };
@@ -326,7 +387,7 @@ export class DiscordEmbedBuilder {
             value: this.value(detail),
             inline: false,
           },
-        ]),
+        ], event),
       ],
     };
   }
@@ -411,6 +472,7 @@ export class DiscordEmbedBuilder {
               inline: false,
             },
           ],
+          event,
         ),
       ],
     };
@@ -438,6 +500,7 @@ export class DiscordEmbedBuilder {
               value: `Correo: ${this.value(tech.email)}\nDías hábiles sin actividad: ${this.value(tech.daysIdle)}`,
               inline: false,
             })),
+            event,
           ),
         ],
       };
@@ -479,6 +542,7 @@ export class DiscordEmbedBuilder {
               inline: false,
             },
           ],
+          event,
         ),
       ],
     };
@@ -506,6 +570,7 @@ export class DiscordEmbedBuilder {
               value: `Estado: ${this.value(item.status)}\nDías sin cambios: ${this.value(item.daysIdle)}`,
               inline: false,
             })),
+            event,
           ),
         ],
       };
@@ -563,6 +628,7 @@ export class DiscordEmbedBuilder {
           `El proyecto **${title}** del cliente **${customerName}** ha sido ${type}.`,
           COLORS.proyectos,
           fields,
+          event,
         ),
       ],
     };
@@ -590,6 +656,7 @@ export class DiscordEmbedBuilder {
               value: `Técnico: ${this.value(item.technicianName)}\nProyecto: ${this.value(item.projectTitle)}\nDías sin cambios: ${this.value(item.daysIdle)}`,
               inline: false,
             })),
+            event,
           ),
         ],
       };
@@ -637,6 +704,7 @@ export class DiscordEmbedBuilder {
               inline: true,
             },
           ],
+          event,
         ),
       ],
     };
