@@ -37,7 +37,7 @@ export interface NotificationSettings {
 const NOTIFICATIONS_KEY = ['notifications'] as const;
 const COUNT_KEY = ['notifications', 'unread-count'] as const;
 const SETTINGS_KEY = ['notifications', 'settings'] as const;
-const POLL_MS = 20_000;
+const POLL_MS = 90_000;
 
 const toArray = (res: any): AppNotification[] => {
   if (Array.isArray(res)) return res;
@@ -46,13 +46,13 @@ const toArray = (res: any): AppNotification[] => {
   return [];
 };
 
-/** Listado de notificaciones propias con polling (20 s). */
+/** Listado de notificaciones propias con polling (90 s). */
 export const useNotifications = () => {
   return useQuery({
     queryKey: NOTIFICATIONS_KEY,
     queryFn: async () => toArray(await notificationsApi.getMine()),
-    refetchInterval: POLL_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: () => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? false : POLL_MS),
+    refetchOnWindowFocus: false,
     staleTime: 10_000,
   });
 };
@@ -65,8 +65,8 @@ export const useUnreadCount = () => {
       const res = await notificationsApi.getUnreadCount();
       return typeof res?.count === 'number' ? res.count : 0;
     },
-    refetchInterval: POLL_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: () => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? false : POLL_MS),
+    refetchOnWindowFocus: false,
     staleTime: 10_000,
   });
 };

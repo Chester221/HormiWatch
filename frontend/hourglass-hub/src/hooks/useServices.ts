@@ -94,10 +94,11 @@ const restorePrevious = (queryClient: ReturnType<typeof useQueryClient>, previou
   }
 };
 
-export const useServices = (searchQuery?: string, includeInactive: boolean = false) => {
+export const useServices = (searchQuery?: string, includeInactive: boolean = false, enabled = true) => {
   // Clave única: todos los consumidores comparten la MISMA consulta (una sola petición HTTP)
   const query = useQuery({
     queryKey: ['services'],
+    enabled,
     queryFn: async () => {
       try {
         const response = await servicesApi.getAll();

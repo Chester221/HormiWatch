@@ -20,7 +20,7 @@ const sortTasksDesc = (list: any[]): any[] =>
     new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
 
-export const useTasks = (projectId?: string | 'all', technicianId?: string) => {
+export const useTasks = (projectId?: string | 'all', technicianId?: string, enabled = true) => {
   const fetchTasks = async (signal?: AbortSignal): Promise<Task[]> => {
     const params: Record<string, string | number> = {
       order: 'DESC',
@@ -60,6 +60,7 @@ export const useTasks = (projectId?: string | 'all', technicianId?: string) => {
   return useQuery({
     queryKey: ['tasks', projectId, technicianId],
     queryFn: ({ signal }) => fetchTasks(signal),
+    enabled,
     // ✅ CACHÉ: 30s de staleTime → navegar entre páginas es instantáneo (muestra
     // la caché al instante y refresca en segundo plano solo si está vieja).
     staleTime: 30_000,

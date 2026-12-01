@@ -19,8 +19,8 @@ import { ProjectExportDialog } from "@/components/projects/ProjectExportDialog";
 import ProjectFilters from "@/components/projects/ProjectFilters";
 import { useProjects, useDeleteProject } from "@/hooks/useProjects";
 import { useClients } from "@/hooks/useClientes";
+import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { useAuth } from "@/hooks/useAuth";
-import { usersApi } from "@/lib/api";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -110,7 +110,6 @@ export default function Projects() {
   const [statusFilter, setStatusFilter] = useState(savedFilters?.statusFilter || "all");
   const [clientFilter, setClientFilter] = useState<string>(savedFilters?.clientFilter || "all");
 
-  const [projectMembers, setProjectMembers] = useState<any[]>([]);
   const deleteProjectMutation = useDeleteProject();
   const navigate = useNavigate();
   const { user, profile: authProfile } = useAuth();
@@ -121,6 +120,23 @@ export default function Projects() {
   const isTechnician = userRole === 'Technician';
   const canEdit = isManager;
   const canCreate = !isTechnician && (isManager || isAdmin);
+
+  // useTeamMembers ya es role-aware: Admin/Manager obtienen todos; otros obtienen managers+técnicos.
+  const { data: teamMembers = [] } = useTeamMembers({ role: 'all' });
+  const projectMembers = useMemo(
+    () =>
+      teamMembers.map((m: any) => ({
+        id: m.id,
+        user_id: m.id,
+        profile: {
+          id: m.id,
+          full_name: m.full_name || m.name || 'Sin nombre',
+          avatar_url: m.avatar_url || null,
+          role: m.role || 'Technician',
+        },
+      })),
+    [teamMembers],
+  );
 
   const [selectedProject, setSelectedProject] = useState<any>(null);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -168,45 +184,8 @@ export default function Projects() {
   // ✅ Las mutaciones (create/edit/delete) son OPTIMISTAS y refrescan la caché
   // automáticamente; no hace falta refetch manual por foco de ventana.
 
-  // ✅ CORREGIDO: loadProjectMembers con verificación de array
-  const loadProjectMembers = async () => {
-    try {
-      // ✅ ROL-AWARE: Admin/Manager cargan GET /users; Técnico/Empleado solo
-      // managers y técnicos (evita 403 de GET /users)
-      let response: any;
-      if (userRole === 'Admin' || userRole === 'Manager') {
-        response = await usersApi.getAll();
-      } else {
-        const [managers, technicians] = await Promise.all([
-          usersApi.getManagers(),
-          usersApi.getTechnicians(),
-        ]);
-        response = [
-          ...(Array.isArray(managers) ? managers : managers?.records || []),
-          ...(Array.isArray(technicians) ? technicians : technicians?.records || []),
-        ];
-      }
-      const members = Array.isArray(response) ? response : response?.records || response?.data || [];
-      const formattedMembers = members.map((m: any) => ({
-        id: m.id,
-        user_id: m.id,
-        profile: {
-          id: m.id,
-          full_name: m.full_name || m.name || 'Sin nombre',
-          avatar_url: m.avatar_url || null,
-          role: m.role || 'Technician'
-        }
-      }));
-      setProjectMembers(formattedMembers);
-    } catch (error) {
-      console.error('Error loading project members:', error);
-      setProjectMembers([]);
-    }
-  };
-
-  useEffect(() => {
-    loadProjectMembers();
-  }, [rawProjects]);
+  // Miembros del proyecto vienen de React Query (useTeamMembers) para evitar
+  // fetch manual fuera de cache y dependencias de refetch por rawProjects.
 
   const toggleViewMode = async () => {
     const next: ViewMode = viewMode === "grid" ? "list" : "grid";

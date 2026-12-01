@@ -68,8 +68,9 @@ export const useTeamMembers = (options?: {
     role?: UserRole | 'all'
     searchQuery?: string
     status?: UserStatusFilterValue
+    enabled?: boolean
 }) => {
-    const { role = 'all', searchQuery, status = 'all' } = options || {}
+    const { role = 'all', searchQuery, status = 'all', enabled = true } = options || {}
     const { profile } = useAuth()
     const currentRole = profile?.role || 'Technician'
     const canSeeAllUsers = currentRole === 'Admin' || currentRole === 'Manager'
@@ -139,6 +140,7 @@ export const useTeamMembers = (options?: {
     return useQuery({
         queryKey: ['team_members', role, searchQuery, status],
         queryFn: fetchMembers,
+        enabled,
         retry: false,
         staleTime: 30_000,
     })

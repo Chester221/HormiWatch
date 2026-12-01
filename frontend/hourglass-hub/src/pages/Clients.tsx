@@ -28,8 +28,8 @@ import {
   useClientsWithContacts, useDeleteClient, formatCompanyPhone, companyPhoneHref,
   type ClientWithContacts,
 } from "@/hooks/useClientes";
+import { useProjects } from "@/hooks/useProjects";
 import { toast } from "sonner";
-import { projectsApi } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 
 const HORMI_BLUE = '#0DA2E7';
@@ -54,24 +54,10 @@ interface ProjectRef {
   client_id?: string | null;
   customer_id?: string | null;
   customer_contact_id?: string | null;
+  contact_id?: string | null;
 }
 
 type SortOrder = 'az' | 'za' | 'contacts';
-
-// 🔥 Traer TODOS los proyectos (el endpoint pagina; default take=10, máx 50)
-const fetchAllProjects = async (): Promise<ProjectRef[]> => {
-  const all: ProjectRef[] = [];
-  let page = 1;
-  let hasNext = true;
-  while (hasNext) {
-    const response = await projectsApi.getAll({ page, take: 50, order: 'ASC' });
-    const records = Array.isArray(response) ? response : response?.records || response?.data || [];
-    all.push(...(records as ProjectRef[]));
-    hasNext = response?.meta?.hasNextPage ?? false;
-    page += 1;
-  }
-  return all;
-};
 
 function ClientCard({ client, expandedClients, toggleClient, handleEditClient, handleDeleteClick, clientProjects, index }: any) {
   return (
@@ -309,24 +295,8 @@ export default function Clients() {
   const deleteClientMutation = useDeleteClient();
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [projectsData, setProjectsData] = useState<ProjectRef[]>([]);
-  const [projectsLoading, setProjectsLoading] = useState(true);
-
-  const loadProjects = useCallback(async () => {
-    try {
-      const projects = await fetchAllProjects();
-      setProjectsData(projects);
-    } catch (error) {
-      console.error('Error loading projects:', error);
-      setProjectsData([]);
-    } finally {
-      setProjectsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
+  const { data: rawProjects = [], isLoading: projectsLoading } = useProjects();
+  const projectsData = rawProjects as ProjectRef[];
 
   const totalContacts = clients.reduce((acc, c) => acc + c.contacts.length, 0);
   const totalProjects = projectsData.length;
@@ -388,7 +358,6 @@ export default function Clients() {
     setIsDeleting(true);
     try {
       await deleteClientMutation.mutateAsync(clientId);
-      loadProjects();
     } catch (error: any) {
       console.error('Error al eliminar cliente:', error);
     }

@@ -28,12 +28,14 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchReady, setSearchReady] = useState(false);
 
-  const { data: tasks = [] } = useTasks();
-  const { data: projects = [] } = useProjects();
-  const { data: members = [] } = useTeamMembers();
-  const { data: clients = [] } = useClientsWithContacts();
-  const { data: services = [] } = useServices();
+  const enableSearchData = searchOpen || searchReady;
+  const { data: tasks = [] } = useTasks(undefined, undefined, enableSearchData);
+  const { data: projects = [] } = useProjects(enableSearchData);
+  const { data: members = [] } = useTeamMembers({ enabled: enableSearchData });
+  const { data: clients = [] } = useClientsWithContacts(undefined, enableSearchData);
+  const { data: services = [] } = useServices(undefined, false, enableSearchData);
 
   const userName = profile?.full_name || user?.email?.split('@')[0] || 'Usuario';
   const userEmail = user?.email || '';
@@ -213,7 +215,12 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
         <motion.button
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
-          onClick={() => setSearchOpen(true)}
+          onMouseEnter={() => setSearchReady(true)}
+          onFocus={() => setSearchReady(true)}
+          onClick={() => {
+            setSearchReady(true);
+            setSearchOpen(true);
+          }}
           className="flex w-full items-center pl-10 pr-3 py-2 text-sm text-muted-foreground bg-muted/50 border border-transparent rounded-lg hover:border-primary hover:bg-card hover:shadow-sm hover:text-foreground transition-all text-left"
         >
           <span className="truncate">Buscar en todo el sistema...</span>

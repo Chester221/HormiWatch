@@ -139,7 +139,7 @@ const restorePrevious = (queryClient: ReturnType<typeof useQueryClient>, previou
   }
 };
 
-export const useClientsWithContacts = (searchQuery?: string) => {
+export const useClientsWithContacts = (searchQuery?: string, enabled = true) => {
     const fetchClientsWithContacts = async (): Promise<ClientWithContacts[]> => {
         try {
             const response = await customersApi.getAll();
@@ -170,6 +170,7 @@ export const useClientsWithContacts = (searchQuery?: string) => {
     const query = useQuery({
         queryKey: CLIENTS_WITH_CONTACTS_KEY,
         queryFn: fetchClientsWithContacts,
+        enabled,
         retry: false,
         staleTime: 30_000,
     });
