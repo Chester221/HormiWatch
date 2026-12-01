@@ -78,7 +78,7 @@ export class ProjectsService {
       'Proyecto creado',
       `El proyecto "${project.title}" ha sido creado y está en espera de ejecución.`,
       project.id,
-      { projectId: project.id, title: project.title },
+      { projectId: project.id, title: project.title, status: project.status },
       extraUserIds,
     );
 
@@ -624,6 +624,7 @@ export class ProjectsService {
           title: savedProject.title,
           actorName,
           changes,
+          status: savedProject.status,
         },
       );
     }

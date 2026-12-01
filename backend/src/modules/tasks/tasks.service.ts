@@ -355,6 +355,7 @@ export class TasksService {
         taskId: savedTask!.id,
         projectId: projectId ?? null,
         technicianId: effectiveTechnicianId,
+        status: savedTask!.status,
       },
       {
         includeAdmins: true,
@@ -683,7 +684,7 @@ export class TasksService {
       `La tarea "${task.title || ''}" fue eliminada del sistema por ${actor}.`,
       task.project?.id ?? null,
       task.technician?.id ?? null,
-      { taskId: id },
+      { taskId: id, status: task.status },
       {
         includeAdmins: true,
         includeLeader: true,

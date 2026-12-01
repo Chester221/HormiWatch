@@ -2,7 +2,9 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Info,
+  Loader2,
   Pencil,
   Trash2,
   UserPlus,
@@ -29,7 +31,10 @@ interface NotificationVisualInput {
   eventKey?: string | null;
   level?: string | null;
   category?: string | null;
+  data?: Record<string, any> | null;
 }
+
+type EntityStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
 const STYLES: Record<NotificationVisualKind, Omit<NotificationVisual, 'kind' | 'Icon'>> = {
   create: {
@@ -72,6 +77,14 @@ const visual = (kind: NotificationVisualKind, Icon: LucideIcon): NotificationVis
 
 const normalize = (value?: string | null) => String(value || '').trim().toLowerCase();
 
+const STATUS_FROM_KEY: Record<string, EntityStatus> = {
+  'task.completed': 'COMPLETED',
+  'task.in_progress': 'IN_PROGRESS',
+  'task.pending': 'PENDING',
+  'task.cancelled': 'CANCELLED',
+  'contract.closed': 'COMPLETED',
+};
+
 const isWarningEvent = (eventKey: string) =>
   eventKey === 'tasks.stale' ||
   eventKey === 'projects.inactive' ||
@@ -80,14 +93,60 @@ const isWarningEvent = (eventKey: string) =>
   eventKey.startsWith('contract.threshold.') ||
   eventKey.startsWith('profile.incomplete');
 
+function normalizeStatus(value: unknown): EntityStatus | null {
+  const status = String(value || '').trim().toUpperCase();
+  if (
+    status === 'PENDING' ||
+    status === 'IN_PROGRESS' ||
+    status === 'COMPLETED' ||
+    status === 'CANCELLED'
+  ) {
+    return status;
+  }
+  return null;
+}
+
+function resolveStatus(
+  eventKey: string,
+  data?: Record<string, any> | null,
+): EntityStatus | null {
+  const d = data || {};
+  const explicit =
+    normalizeStatus(d.newStatus) ||
+    normalizeStatus(d.status) ||
+    normalizeStatus(d.projectStatus) ||
+    normalizeStatus(d.taskStatus) ||
+    STATUS_FROM_KEY[eventKey] ||
+    null;
+  if (explicit) return explicit;
+  if (eventKey === 'project.created') return 'PENDING';
+  return null;
+}
+
+function visualForStatus(
+  status: EntityStatus,
+  eventKey: string,
+  category: string,
+): NotificationVisual {
+  if (status === 'COMPLETED') return visual('create', CheckCircle2);
+  if (status === 'IN_PROGRESS') return visual('update', Loader2);
+  if (status === 'PENDING') return visual('warning', Clock);
+  // CANCELLED: tarea cancelada = naranja; cancelación/pausa de proyecto/contrato = rojo
+  const isTaskCancel =
+    category === 'tasks' || eventKey.startsWith('task.');
+  return isTaskCancel ? visual('warning', AlertTriangle) : visual('delete', AlertCircle);
+}
+
 export function getNotificationVisual({
   eventKey,
   level,
   category,
+  data,
 }: NotificationVisualInput): NotificationVisual {
   const key = normalize(eventKey);
   const normalizedLevel = normalize(level);
   const normalizedCategory = normalize(category);
+  const status = resolveStatus(key, data);
 
   if (key === 'system.error' || key === 'auth.login.failed') {
     return visual('critical', AlertCircle);
@@ -98,7 +157,16 @@ export function getNotificationVisual({
   }
 
   if (isWarningEvent(key)) {
+    // contract.threshold.red puede tratarse como más severo si llega como critical por level,
+    // pero el eventKey es warning-domain; mantenemos warning salvo critical explícito.
     return visual('warning', AlertTriangle);
+  }
+
+  // Estado conocido gana sobre acción genérica
+  if (status) {
+    // project.assigned pedido como azul/info, aunque tenga status
+    if (key === 'project.assigned') return visual('update', Info);
+    return visualForStatus(status, key, normalizedCategory);
   }
 
   if (key.endsWith('.created')) {
@@ -108,13 +176,6 @@ export function getNotificationVisual({
     );
   }
 
-  // Decisiones explícitas del producto
-  if (key === 'task.completed') {
-    return visual('create', CheckCircle2);
-  }
-  if (key === 'task.cancelled' || key === 'contract.closed') {
-    return visual('warning', AlertTriangle);
-  }
   if (key === 'project.assigned') {
     return visual('update', Info);
   }
@@ -124,8 +185,6 @@ export function getNotificationVisual({
     key.endsWith('.role.changed') ||
     key === 'auth.password.changed' ||
     key.endsWith('.assigned') ||
-    key === 'task.in_progress' ||
-    key === 'task.pending' ||
     key === 'contract.renewed' ||
     key === 'contract.paused' ||
     key.endsWith('.activated') ||

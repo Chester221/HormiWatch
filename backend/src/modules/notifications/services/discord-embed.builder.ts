@@ -250,22 +250,70 @@ export class DiscordEmbedBuilder {
     );
   }
 
+  private normalizeStatus(value: unknown): string | null {
+    const status = String(value || '').trim().toUpperCase();
+    if (
+      status === 'PENDING' ||
+      status === 'IN_PROGRESS' ||
+      status === 'COMPLETED' ||
+      status === 'CANCELLED'
+    ) {
+      return status;
+    }
+    return null;
+  }
+
+  private resolveStatus(event: NotificationEvent): string | null {
+    const key = String(event.key || '').toLowerCase();
+    const data = (event.data || {}) as Dict;
+    const explicit =
+      this.normalizeStatus(data.newStatus) ||
+      this.normalizeStatus(data.status) ||
+      this.normalizeStatus(data.projectStatus) ||
+      this.normalizeStatus(data.taskStatus);
+    if (explicit) return explicit;
+    const byKey: Record<string, string> = {
+      'task.completed': 'COMPLETED',
+      'task.in_progress': 'IN_PROGRESS',
+      'task.pending': 'PENDING',
+      'task.cancelled': 'CANCELLED',
+      'contract.closed': 'COMPLETED',
+    };
+    if (byKey[key]) return byKey[key];
+    if (key === 'project.created') return 'PENDING';
+    return null;
+  }
+
+  private colorForStatus(status: string, event: NotificationEvent): number {
+    if (status === 'COMPLETED') return SEMANTIC_COLORS.create;
+    if (status === 'IN_PROGRESS') return SEMANTIC_COLORS.update;
+    if (status === 'PENDING') return SEMANTIC_COLORS.warning;
+    if (status === 'CANCELLED') {
+      const key = String(event.key || '').toLowerCase();
+      const category = String(event.category || '').toLowerCase();
+      const isTaskCancel = category === 'tasks' || key.startsWith('task.');
+      return isTaskCancel ? SEMANTIC_COLORS.warning : SEMANTIC_COLORS.delete;
+    }
+    return SEMANTIC_COLORS.info;
+  }
+
   private embedColor(event: NotificationEvent, fallback: number): number {
     const key = String(event.key || '').toLowerCase();
     const level = String(event.level || '').toLowerCase();
+    const status = this.resolveStatus(event);
 
     if (key === 'system.error' || key === 'auth.login.failed') {
       return SEMANTIC_COLORS.critical;
     }
     if (key.endsWith('.deleted')) return SEMANTIC_COLORS.delete;
     if (this.isWarningEvent(key)) return SEMANTIC_COLORS.warning;
-    if (key.endsWith('.created')) return SEMANTIC_COLORS.create;
 
-    // Decisiones explícitas del producto
-    if (key === 'task.completed') return SEMANTIC_COLORS.create;
-    if (key === 'task.cancelled' || key === 'contract.closed') {
-      return SEMANTIC_COLORS.warning;
+    if (status) {
+      if (key === 'project.assigned') return SEMANTIC_COLORS.update;
+      return this.colorForStatus(status, event);
     }
+
+    if (key.endsWith('.created')) return SEMANTIC_COLORS.create;
     if (key === 'project.assigned') return SEMANTIC_COLORS.update;
 
     if (
@@ -273,8 +321,6 @@ export class DiscordEmbedBuilder {
       key.endsWith('.role.changed') ||
       key === 'auth.password.changed' ||
       key.endsWith('.assigned') ||
-      key === 'task.in_progress' ||
-      key === 'task.pending' ||
       key === 'contract.renewed' ||
       key === 'contract.paused' ||
       key.endsWith('.activated') ||

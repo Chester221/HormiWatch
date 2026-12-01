@@ -232,6 +232,7 @@ describe('DiscordEmbedBuilder', () => {
 
     const embed = message.embeds[0];
     expect(embed.title).toBe('Proyecto creado');
+    expect(embed.color).toBe(16753920);
     expect(embed.description).toContain('Cliente C');
     const fields = Object.fromEntries(
       embed.fields.map((f) => [f.name, f.value]),

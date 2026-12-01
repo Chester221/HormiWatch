@@ -373,6 +373,7 @@ export function NotificationsBell() {
                     eventKey: n.eventKey,
                     level: n.level,
                     category: n.category,
+                    data: n.data as Record<string, any> | null,
                   });
                   const EventIcon = visual.Icon;
                   return (
@@ -510,12 +511,14 @@ export function LevelBadge({
   level,
   eventKey,
   category,
+  data,
 }: {
   level: string;
   eventKey?: string | null;
   category?: string | null;
+  data?: Record<string, any> | null;
 }) {
-  const visual = getNotificationVisual({ eventKey, level, category });
+  const visual = getNotificationVisual({ eventKey, level, category, data });
   return (
     <span
       className={cn(
