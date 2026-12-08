@@ -99,7 +99,7 @@ const restorePrevious = (queryClient: ReturnType<typeof useQueryClient>, previou
 export const useProjects = (enabled = true) => {
   return useQuery({
     queryKey: PROJECTS_KEY,
-    enabled,
+    enabled: enabled !== false,
     queryFn: async ({ signal }): Promise<Project[]> => {
       try {
         const projects = await fetchAllPages<Record<string, unknown>>(

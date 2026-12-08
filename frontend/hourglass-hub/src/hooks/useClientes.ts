@@ -170,7 +170,7 @@ export const useClientsWithContacts = (searchQuery?: string, enabled = true) => 
     const query = useQuery({
         queryKey: CLIENTS_WITH_CONTACTS_KEY,
         queryFn: fetchClientsWithContacts,
-        enabled,
+        enabled: enabled !== false,
         retry: false,
         staleTime: 30_000,
     });

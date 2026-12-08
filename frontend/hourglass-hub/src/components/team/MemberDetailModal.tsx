@@ -2,15 +2,11 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogFooter, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { motion } from "framer-motion";
 import {
-  Mail, Phone, CreditCard, Calendar, Pencil, Trash2,
-  Crown, Briefcase, Wrench, Shield, CheckCircle2, Ban,
-  Building2, MapPin, Clock,
+  Mail, Phone, CreditCard, Calendar, Pencil,
+  Briefcase, Shield, CheckCircle2, Ban,
+  Building2, MapPin, Clock, User, X,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
 interface MemberLike {
   id?: string;
@@ -46,17 +42,19 @@ interface MemberLike {
   name?: string;
 }
 
-const ROLE_CONFIG: Record<string, { label: string; icon: LucideIcon; badge: string }> = {
-  Admin: { label: "Administrador", icon: Crown, badge: "bg-amber-50 text-amber-700 border-amber-200" },
-  Manager: { label: "Manager", icon: Briefcase, badge: "bg-blue-50 text-blue-700 border-blue-200" },
-  Technician: { label: "Técnico", icon: Wrench, badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+const ROLE_CONFIG: Record<string, { label: string }> = {
+  Admin: { label: "Administrador" },
+  Manager: { label: "Manager" },
+  Technician: { label: "Técnico" },
 };
 
-const getFullName = (m?: MemberLike | null) =>
-  m?.full_name || (m?.profile?.name ? `${m.profile.name} ${m.profile.lastName || ""}`.trim() : m?.name || "Sin nombre");
-
-const getInitials = (m?: MemberLike | null) =>
-  getFullName(m).split(" ").map((n: string) => n[0]).join("").toUpperCase().substring(0, 2);
+const getFullName = (m?: MemberLike | null): string | null => {
+  const name =
+    m?.full_name ||
+    (m?.profile?.name ? `${m.profile.name} ${m.profile.lastName || ""}`.trim() : m?.name || "");
+  const trimmed = name.trim();
+  return trimmed || null;
+};
 
 const getRoleName = (role: string | { name?: string } | null | undefined) =>
   typeof role === "string" ? role : role?.name || "Technician";
@@ -71,9 +69,6 @@ const getIsActive = (m?: MemberLike | null) => m?.isActive !== false && m?.is_ac
 const getPhone = (m?: MemberLike | null) => m?.phone || m?.profile?.phone || null;
 
 const getCedula = (m?: MemberLike | null) => m?.cedula || m?.profile?.idCard || null;
-
-const getAvatar = (m?: MemberLike | null) =>
-  m?.avatar_url || m?.profile?.profilePicture || m?.profile?.avatar_url || null;
 
 const getCreatedAt = (m?: MemberLike | null) => m?.createdAt || m?.created_at || m?.profile?.createdAt || null;
 
@@ -114,14 +109,11 @@ interface MemberDetailModalProps {
 }
 
 export function MemberDetailModal({
-  open, onOpenChange, member, isAdmin, isManager, onEdit, onDelete, onToggleActive,
+  open, onOpenChange, member, isAdmin, isManager, onEdit, onToggleActive,
 }: MemberDetailModalProps) {
   if (!member) return null;
 
-  const roleName = getRoleName(member.role);
   const roleConfig = getRoleConfig(member.role);
-  const RoleIcon = roleConfig.icon;
-  const fullName = getFullName(member);
   const isActive = getIsActive(member);
   const phone = getPhone(member);
   const cedula = getCedula(member);
@@ -130,86 +122,60 @@ export function MemberDetailModal({
   const company = getCompany(member);
   const lastConnection = getLastConnection(member);
   const createdAt = getCreatedAt(member);
-  const avatar = getAvatar(member);
   const canManage = isAdmin || isManager;
 
   const rows = [
+    { icon: User, label: "Nombre completo", value: getFullName(member) },
     { icon: Mail, label: "Email", value: member.email },
     { icon: Phone, label: "Teléfono", value: phone },
     { icon: CreditCard, label: "Cédula", value: cedula },
     { icon: Briefcase, label: "Cargo", value: position },
     { icon: MapPin, label: "Departamento", value: department },
     { icon: Building2, label: "Empresa", value: company },
-    { icon: Clock, label: "Última conexión", value: formatDate(lastConnection, true) },
+    { icon: Clock, label: "Última conexión", value: formatDate(lastConnection, true) || null },
     { icon: Shield, label: "Rol", value: roleConfig.label },
-    { icon: Calendar, label: "Usuario desde", value: formatDate(createdAt) },
+    { icon: Calendar, label: "Usuario desde", value: formatDate(createdAt) || null },
+    { icon: isActive ? CheckCircle2 : Ban, label: "Estado", value: isActive ? "Activo" : "Suspendido" },
   ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideCloseButton className="flex flex-col gap-0 max-w-2xl max-h-[80vh] bg-card border-border p-0 rounded-2xl sm:rounded-2xl overflow-hidden shadow-2xl">
-        {/* Título accesible: el header usa un <h2> visual; DialogTitle oculto para lectores de pantalla */}
-        <DialogTitle className="sr-only">{fullName}</DialogTitle>
+      <DialogContent
+        hideCloseButton
+        className="flex w-[calc(100%-2rem)] max-w-3xl max-h-[70vh] flex-col gap-0 overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl sm:rounded-2xl"
+      >
+        <DialogDescription className="sr-only">Información del miembro</DialogDescription>
+
         {/* Header fijo */}
-        <div className="relative shrink-0 p-6 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent border-b border-border/40">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl" />
-          <div className="relative flex flex-col items-center text-center gap-3">
-            <motion.div
-              initial={{ scale: 0.85, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: "spring", duration: 0.35 }}
-              className="relative"
-            >
-              <Avatar className="h-20 w-20 ring-2 ring-primary/30 shadow-lg">
-                <AvatarImage src={avatar || ""} />
-                <AvatarFallback className="text-xl font-bold bg-gradient-to-br from-primary to-primary/70 text-white">
-                  {getInitials(member)}
-                </AvatarFallback>
-              </Avatar>
-              <span className={`absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full ring-2 ring-background ${isActive ? "bg-emerald-400" : "bg-rose-400"}`} />
-            </motion.div>
-            <div>
-              <DialogDescription className="sr-only">Detalle del usuario</DialogDescription>
-              <h2 className="text-lg font-bold text-foreground tracking-tight">{fullName}</h2>
-              <div className="flex items-center justify-center gap-2 mt-1.5 flex-wrap">
-                <Badge variant="outline" className={`gap-1 text-[11px] px-2.5 py-0.5 font-medium ${roleConfig.badge}`}>
-                  <RoleIcon className="h-3 w-3" />
-                  {roleConfig.label}
-                </Badge>
-                <Badge variant="outline" className={`gap-1 text-[11px] px-2.5 py-0.5 font-medium ${isActive ? "bg-emerald-500/10 text-emerald-600 border-emerald-200" : "bg-rose-500/10 text-rose-600 border-rose-200"}`}>
-                  {isActive ? <CheckCircle2 className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
-                  {isActive ? "Activo" : "Suspendido"}
-                </Badge>
-              </div>
-            </div>
-          </div>
+        <div className="flex shrink-0 items-center justify-between border-b border-border/40 bg-card px-6 py-4">
+          <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">
+            Detalle del Usuario
+          </DialogTitle>
           <button
+            type="button"
             onClick={() => onOpenChange(false)}
-            className="absolute top-3 right-3 p-1.5 rounded-full text-muted-foreground/60 hover:text-foreground hover:bg-muted/40 transition-colors"
+            className="rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-muted/40 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             aria-label="Cerrar"
           >
-            <span className="sr-only">Cerrar</span>
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body con scroll interno */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {rows.map(({ icon: Icon, label, value }) => {
               const display = displayValue(value);
               return (
-                <div key={label} className="flex items-center gap-3 p-3 rounded-xl bg-muted/5 border border-border/40 min-w-0">
+                <div key={label} className="flex min-w-0 items-center gap-3 rounded-xl border border-border/40 bg-muted/5 p-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                     <Icon className="h-4 w-4 text-primary" />
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">{label}</p>
                     <p
                       title={display.text}
-                      className={`text-sm truncate ${display.missing ? "font-normal text-muted-foreground/60" : "font-medium text-foreground"}`}
+                      className={`truncate text-sm ${display.missing ? "font-normal text-muted-foreground/60" : "font-medium text-foreground"}`}
                     >
                       {display.text}
                     </p>
@@ -220,46 +186,34 @@ export function MemberDetailModal({
           </div>
         </div>
 
-        {/* Footer fijo: acciones + eliminación no se desplazan con el scroll */}
-        <div className="shrink-0 border-t border-border/40">
-          <DialogFooter className="px-5 pt-4 pb-3 gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-lg h-10 px-3 text-sm flex-1 text-muted-foreground hover:text-foreground">
-              Cerrar
-            </Button>
-            {isAdmin && onToggleActive && (
-              <Button
-                variant="outline"
-                onClick={() => onToggleActive(member)}
-                className={`rounded-lg h-10 px-3 text-sm flex-1 border-border/60 ${isActive ? "hover:border-amber-300 hover:text-amber-600" : "hover:border-emerald-300 hover:text-emerald-600"}`}
-              >
-                {isActive ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-                {isActive ? "Desactivar" : "Activar"}
-              </Button>
-            )}
-            {canManage && onEdit && (
-              <Button
-                onClick={() => onEdit(member)}
-                className="rounded-lg h-10 px-3 gap-2 bg-primary text-white text-sm flex-1 transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25"
-              >
-                <Pencil className="h-4 w-4" />
-                Editar
-              </Button>
-            )}
-          </DialogFooter>
-
-          {isAdmin && onDelete && (
-            <div className="px-5 pb-4 -mt-1">
-              <Button
-                variant="ghost"
-                onClick={() => onDelete(member)}
-                className="w-full rounded-lg h-10 gap-2 text-sm text-red-500 hover:bg-red-50 hover:text-red-600 border border-red-100"
-              >
-                <Trash2 className="h-4 w-4" />
-                Eliminar miembro
-              </Button>
-            </div>
-          )}
-        </div>
+        {/* Footer fijo: acciones */}
+        {( (isAdmin && onToggleActive) || (canManage && onEdit) ) && (
+          <div className="shrink-0 border-t border-border/40 bg-card">
+            <DialogFooter className="gap-2 px-6 py-4 sm:justify-end">
+              {isAdmin && onToggleActive && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onToggleActive(member)}
+                  className={`h-10 rounded-lg px-4 text-sm border-border/60 ${isActive ? "hover:border-amber-300 hover:text-amber-600" : "hover:border-emerald-300 hover:text-emerald-600"}`}
+                >
+                  {isActive ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                  {isActive ? "Desactivar" : "Activar"}
+                </Button>
+              )}
+              {canManage && onEdit && (
+                <Button
+                  type="button"
+                  onClick={() => onEdit(member)}
+                  className="h-10 gap-2 rounded-lg bg-primary px-4 text-sm text-white transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Editar
+                </Button>
+              )}
+            </DialogFooter>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

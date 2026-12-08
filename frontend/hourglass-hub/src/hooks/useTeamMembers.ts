@@ -140,7 +140,7 @@ export const useTeamMembers = (options?: {
     return useQuery({
         queryKey: ['team_members', role, searchQuery, status],
         queryFn: fetchMembers,
-        enabled,
+        enabled: enabled !== false,
         retry: false,
         staleTime: 30_000,
     })

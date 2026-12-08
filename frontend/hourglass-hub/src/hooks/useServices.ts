@@ -98,7 +98,7 @@ export const useServices = (searchQuery?: string, includeInactive: boolean = fal
   // Clave única: todos los consumidores comparten la MISMA consulta (una sola petición HTTP)
   const query = useQuery({
     queryKey: ['services'],
-    enabled,
+    enabled: enabled !== false,
     queryFn: async () => {
       try {
         const response = await servicesApi.getAll();

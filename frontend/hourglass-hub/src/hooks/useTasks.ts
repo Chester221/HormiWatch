@@ -60,7 +60,7 @@ export const useTasks = (projectId?: string | 'all', technicianId?: string, enab
   return useQuery({
     queryKey: ['tasks', projectId, technicianId],
     queryFn: ({ signal }) => fetchTasks(signal),
-    enabled,
+    enabled: enabled !== false,
     // ✅ CACHÉ: 30s de staleTime → navegar entre páginas es instantáneo (muestra
     // la caché al instante y refresca en segundo plano solo si está vieja).
     staleTime: 30_000,
