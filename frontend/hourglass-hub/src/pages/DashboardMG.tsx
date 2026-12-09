@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { Suspense, lazy, useState, useMemo } from "react";
 import { subDays, startOfWeek, endOfWeek, isWithinInterval } from "date-fns";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { MetricCardMG } from "@/components/DashboardMG/MetricCardMG";
@@ -10,6 +10,10 @@ import { ServicesUsage } from "@/components/DashboardMG/ServicesUsage";
 import { HoursEvolutionChart } from "@/components/DashboardMG/HoursEvolutionChart";
 import { HoursByDayChart } from "@/components/DashboardMG/HoursByDayChart";
 import { QuickMetrics } from "@/components/DashboardMG/QuickMetrics";
+
+const HoursEvolutionChart = lazy(() => import("@/components/DashboardMG/HoursEvolutionChart").then(m => ({ default: m.HoursEvolutionChart })));
+const HoursByDayChart = lazy(() => import("@/components/DashboardMG/HoursByDayChart").then(m => ({ default: m.HoursByDayChart })));
+const TaskStatus = lazy(() => import("@/components/DashboardMG/TaskStatus").then(m => ({ default: m.TaskStatus })));
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -257,7 +261,9 @@ const DashboardMG = () => {
       {/* ═══════ GRÁFICOS + TÉCNICOS DESTACADOS ═══════ */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
         <div className="lg:col-span-2">
-          <HoursEvolutionChart tasks={tasks} />
+          <Suspense fallback={<div className="h-[360px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+            <HoursEvolutionChart tasks={tasks} />
+          </Suspense>
         </div>
         <div className="lg:col-span-1">
           <TopTechnicians technicians={technicians} tasks={tasks} />
@@ -280,14 +286,18 @@ const DashboardMG = () => {
           <HoursByClient tasks={tasks} projects={projects} clients={clients} />
         </div>
         <div className="lg:col-span-2">
-          <HoursByDayChart tasks={tasks} />
+          <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+            <HoursByDayChart tasks={tasks} />
+          </Suspense>
         </div>
       </div>
 
       {/* ═══════ PROYECTOS EN RIESGO + ESTADO DE TAREAS ═══════ */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <ProjectsAtRisk projects={projects} tasks={tasks} />
-        <TaskStatus tasks={tasks} />
+        <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+          <TaskStatus tasks={tasks} />
+        </Suspense>
       </div>
 
       {/* ═══════ MODALES ═══════ */}

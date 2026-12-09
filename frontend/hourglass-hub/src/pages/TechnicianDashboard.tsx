@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { Suspense, lazy, useState, useMemo } from "react";
 import { format, subDays, startOfWeek, endOfWeek, isWithinInterval } from "date-fns";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { toApiStatus } from "@/lib/dashboardUtils";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { HoursByDayChart } from "@/components/DashboardMG/HoursByDayChart";
+const HoursByDayChart = lazy(() => import("@/components/DashboardMG/HoursByDayChart").then(m => ({ default: m.HoursByDayChart })));
 import { UpcomingTasks } from "@/components/TechnicianDashboard/UpcomingTasks";
 import { MyProjects } from "@/components/TechnicianDashboard/MyProjects";
 import { Performance } from "@/components/TechnicianDashboard/Performance";
@@ -312,7 +312,9 @@ const TechnicianDashboard = () => {
                 <Performance tasks={tasks} />
               </div>
               <div className="xl:col-span-3">
-                <HoursByDayChart tasks={tasks} />
+                <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+                  <HoursByDayChart tasks={tasks} />
+                </Suspense>
               </div>
             </div>
 

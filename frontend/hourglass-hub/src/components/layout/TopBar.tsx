@@ -14,7 +14,8 @@ import { useProjects } from "@/hooks/useProjects";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { useClientsWithContacts } from "@/hooks/useClientes";
 import { useServices } from "@/hooks/useServices";
-import { NotificationsBell } from "@/components/notifications/NotificationsBell";
+import { lazy, Suspense } from "react";
+const NotificationsBell = lazy(() => import("@/components/notifications/NotificationsBell").then(m => ({ default: m.NotificationsBell })));
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Dialog,
@@ -312,7 +313,9 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
       </Dialog>
 
       <div className="flex items-center gap-4">
-        <NotificationsBell />
+        <Suspense fallback={<div className="h-9 w-9" aria-hidden="true" />}>
+          <NotificationsBell />
+        </Suspense>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 pl-2 pr-3 hover:bg-accent">

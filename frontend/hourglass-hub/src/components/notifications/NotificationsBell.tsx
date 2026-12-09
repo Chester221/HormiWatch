@@ -148,20 +148,23 @@ function getNotificationRoute(n: AppNotification): string | null {
 
 export function NotificationsBell() {
   const [open, setOpen] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [readFilter, setReadFilter] = useState<ReadFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const navigate = useNavigate();
   const { profile } = useAuth();
   const { data: globalSettings } = useGlobalNotificationSettings();
-  const { data: notifications = [] } = useNotifications();
-  const { data: unread = 0 } = useUnreadCount();
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const deleteNotification = useDeleteNotification();
 
   const personalInApp = profile?.preferences?.notifications?.inApp ?? true;
   const globalInApp = globalSettings?.channels?.inApp ?? true;
+  const bellEnabled = personalInApp !== false && globalInApp !== false;
+  const shouldLoadList = hasInteracted || open;
+  const { data: unread = 0 } = useUnreadCount(bellEnabled);
+  const { data: notifications = [] } = useNotifications(shouldLoadList && bellEnabled);
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -200,6 +203,7 @@ export function NotificationsBell() {
   };
 
   const handleOpenChange = (next: boolean) => {
+    if (next) setHasInteracted(true);
     setOpen(next);
   };
 

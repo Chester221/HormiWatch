@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Suspense, lazy, useState, useEffect, useMemo } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { ProjectCard, ProjectListRow } from "@/components/projects/ProjectCard";
 import { Button } from "@/components/ui/button";

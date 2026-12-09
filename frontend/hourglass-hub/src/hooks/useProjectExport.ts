@@ -1,5 +1,3 @@
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
 import { toast } from 'sonner';
 
 // Plantilla por defecto (base sin logo; el logo se inserta por cliente al exportar)
@@ -106,7 +104,7 @@ const getExtension = (url: string): 'png' | 'jpeg' => {
 };
 
 // Escribe en la celda master de una fusion
-const setCell = (ws: ExcelJS.Worksheet, row: number, col: number, value: unknown) => {
+const setCell = (ws: any, row: number, col: number, value: unknown) => {
   try {
     const cell = ws.getCell(row, col);
     if (value === '' || value === null || value === undefined) {
@@ -177,128 +175,14 @@ const splitTaskHours = (task: any, hours: number) => {
   return { ho, eh, df };
 };
 
-// Llena una hoja del reporte sobre la plantilla
-const buildReport = async (
-  project: any,
-  tasks: any[],
-  opts: { solicitud: string; parte: number; partes: number },
-): Promise<Blob> => {
-  const clientInfo = getClientInfo(project.client);
-  const templateUrl = clientInfo?.template || DEFAULT_TEMPLATE_URL;
-
-  const response = await fetch(templateUrl);
-  if (!response.ok) throw new Error(`Plantilla no encontrada (${templateUrl}): ${response.status}`);
-  const arrayBuffer = await response.arrayBuffer();
-
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(arrayBuffer);
-  const ws = workbook.worksheets[0] || workbook.addWorksheet('Reporte');
-
-  // Logo del cliente
-  if (clientInfo) {
-    try {
-      const base64 = await urlToBase64(clientInfo.logo);
-      const imageId = workbook.addImage({ base64, extension: getExtension(clientInfo.logo) });
-      ws.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 190, height: 63 } });
-    } catch (err) {
-      console.warn('No se pudo insertar el logo:', err);
-    }
-  }
-
-  // Limpiar datos de ejemplo/previos
-  for (let r = LAYOUT.tareasInicio; r <= LAYOUT.tareasFin; r++) {
-    for (let c = 2; c <= 22; c++) setCell(ws, r, c, '');
-  }
-
-  // Cabecera
-  const hourlyRate = Number(project.rate ?? project.hourly_rate ?? 0) || 0;
-  const page = opts.partes > 1 ? `${opts.parte}/${opts.partes}` : String(opts.parte);
-
-  setCell(ws, LAYOUT.numeroSolicitud.row, LAYOUT.numeroSolicitud.col, opts.solicitud);
-  setCell(ws, LAYOUT.fecha.row, LAYOUT.fecha.col, project.fecha || formatDate(new Date()));
-  setCell(ws, LAYOUT.pagina.row, LAYOUT.pagina.col, page);
-
-  // Datos del cliente y de la actividad
-  setCell(ws, LAYOUT.cliente.row, LAYOUT.cliente.col, project.client || 'Sin cliente');
-  setCell(ws, LAYOUT.contacto.row, LAYOUT.contacto.col, project.clientContact || '');
-  setCell(ws, LAYOUT.codigo.row, LAYOUT.codigo.col, project.codigo || project.rif || project.clientId || '');
-  setCell(ws, LAYOUT.cargo.row, LAYOUT.cargo.col, project.cargo || '');
-  setCell(ws, LAYOUT.departamento.row, LAYOUT.departamento.col, project.departamento || '');
-  setCell(ws, LAYOUT.telefono.row, LAYOUT.telefono.col, project.telefono || '');
-  setCell(ws, LAYOUT.canal.row, LAYOUT.canal.col, project.canal || '');
-  setCell(ws, LAYOUT.tipoServicio.row, LAYOUT.tipoServicio.col, project.type || 'Consultoría');
-  setCell(ws, LAYOUT.actividad.row, LAYOUT.actividad.col, project.name || '');
-  setCell(ws, LAYOUT.gerencia.row, LAYOUT.gerencia.col, project.gerencia || '');
-  setCell(ws, LAYOUT.consultor.row, LAYOUT.consultor.col, project.teamLead?.name || 'Sin asignar');
-  setCell(ws, LAYOUT.otros.row, LAYOUT.otros.col, project.otros || '');
-  setCell(ws, LAYOUT.observaciones.row, LAYOUT.observaciones.col, project.notes || '');
-
-  // Proveedor (etiqueta estatica "Por Bytes Creativos" -> cambio si es Gal Secure)
-  if (clientInfo) setCell(ws, LAYOUT.proveedorLabel.row, LAYOUT.proveedorLabel.col, clientInfo.provider);
-
-  // Tareas + horas + costos
-  let totalHO = 0;
-  let totalEH = 0;
-  let totalDF = 0;
-  let totalPonderado = 0;
-  let totalCosto = 0;
-
-  tasks.forEach((task, i) => {
-    const row = LAYOUT.tareasInicio + i;
-    if (row > LAYOUT.tareasFin) return;
-
-    const start = task.start_time ? new Date(task.start_time) : null;
-    const end = task.end_time ? new Date(task.end_time) : null;
-    const hours = taskHours(task);
-    const { ho, eh, df } = splitTaskHours(task, hours);
-    const ponderado = round2(ho * 1 + eh * 1.5 + df * 2);
-    const costo = round2(ponderado * hourlyRate);
-
-    totalHO = round2(totalHO + ho);
-    totalEH = round2(totalEH + eh);
-    totalDF = round2(totalDF + df);
-    totalPonderado = round2(totalPonderado + ponderado);
-    totalCosto = round2(totalCosto + costo);
-
-    setCell(ws, row, TASK_COLS.descripcion, task.description || task.title || '');
-    setCell(ws, row, TASK_COLS.fecha, start ? formatDate(start) : '');
-    setCell(ws, row, TASK_COLS.horaInicio, start ? formatTime(start) : '');
-    setCell(ws, row, TASK_COLS.horaFin, end ? formatTime(end) : '');
-    setCell(ws, row, TASK_COLS.horas, hours > 0 ? hours : '');
-    setCell(ws, row, TASK_COLS.horasDefinitivas, ponderado > 0 ? ponderado : '');
-    setCell(ws, row, TASK_COLS.statusC, task.status === 'Completed' ? 'C' : '');
-    setCell(ws, row, TASK_COLS.statusP, task.status === 'Completed' ? '' : 'P');
-    setCell(ws, row, TASK_COLS.motivo, task.status === 'Completed' ? '' : task.notes || '');
-    setCell(ws, row, TASK_COLS.horasHO, ho > 0 ? ho : '');
-    setCell(ws, row, TASK_COLS.horasEH, eh > 0 ? eh : '');
-    setCell(ws, row, TASK_COLS.horasDF, df > 0 ? df : '');
-    setCell(ws, row, TASK_COLS.horasFactor, ponderado > 0 ? ponderado : '');
-    setCell(ws, row, TASK_COLS.costo, costo > 0 ? costo : '');
-  });
-
-  // Totales (fila 41)
-  const f = LAYOUT.totalFila;
-  setCell(ws, f, TASK_COLS.horasDefinitivas, totalPonderado > 0 ? totalPonderado : '');
-  setCell(ws, LAYOUT.totalHorasDefinitivas.row, LAYOUT.totalHorasDefinitivas.col, totalPonderado > 0 ? totalPonderado : '');
-  setCell(ws, f, TASK_COLS.horasHO, totalHO > 0 ? totalHO : '');
-  setCell(ws, f, TASK_COLS.horasEH, totalEH > 0 ? totalEH : '');
-  setCell(ws, f, TASK_COLS.horasDF, totalDF > 0 ? totalDF : '');
-  setCell(ws, f, TASK_COLS.horasFactor, totalPonderado > 0 ? totalPonderado : '');
-  setCell(ws, f, TASK_COLS.costo, totalCosto > 0 ? totalCosto : '');
-
-  // Aceptacion: nombres
-  setCell(ws, LAYOUT.nombreCliente.row, LAYOUT.nombreCliente.col, project.clientContact || project.client || '');
-  setCell(ws, LAYOUT.nombreProveedor.row, LAYOUT.nombreProveedor.col, project.teamLead?.name || '');
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  return new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-};
-
 export const useProjectExport = () => {
   const exportProjectReport = async (project: any) => {
     try {
+      const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
+        import('exceljs'),
+        import('file-saver'),
+      ]);
+
       const tasks = (project.tasks || []).filter((t: any) => taskHours(t) > 0 || t.description);
 
       // Si el proyecto excede las lineas por hoja, se parte en varios archivos
@@ -306,6 +190,124 @@ export const useProjectExport = () => {
       const solicitud = generateSolicitud();
 
       const sanitizedClient = (project.client || 'Reporte').replace(/[^a-zA-Z0-9]/g, '');
+
+      const buildReport = async (
+        currentProject: any,
+        currentTasks: any[],
+        opts: { solicitud: string; parte: number; partes: number },
+      ): Promise<Blob> => {
+        const clientInfo = getClientInfo(currentProject.client);
+        const templateUrl = clientInfo?.template || DEFAULT_TEMPLATE_URL;
+
+        const response = await fetch(templateUrl);
+        if (!response.ok) throw new Error(`Plantilla no encontrada (${templateUrl}): ${response.status}`);
+        const arrayBuffer = await response.arrayBuffer();
+
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(arrayBuffer);
+        const ws = workbook.worksheets[0] || workbook.addWorksheet('Reporte');
+
+        // Logo del cliente
+        if (clientInfo) {
+          try {
+            const base64 = await urlToBase64(clientInfo.logo);
+            const imageId = workbook.addImage({ base64, extension: getExtension(clientInfo.logo) });
+            ws.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 190, height: 63 } });
+          } catch (err) {
+            console.warn('No se pudo insertar el logo:', err);
+          }
+        }
+
+        // Limpiar datos de ejemplo/previos
+        for (let r = LAYOUT.tareasInicio; r <= LAYOUT.tareasFin; r++) {
+          for (let c = 2; c <= 22; c++) setCell(ws, r, c, '');
+        }
+
+        // Cabecera
+        const hourlyRate = Number(currentProject.rate ?? currentProject.hourly_rate ?? 0) || 0;
+        const page = opts.partes > 1 ? `${opts.parte}/${opts.partes}` : String(opts.parte);
+
+        setCell(ws, LAYOUT.numeroSolicitud.row, LAYOUT.numeroSolicitud.col, opts.solicitud);
+        setCell(ws, LAYOUT.fecha.row, LAYOUT.fecha.col, currentProject.fecha || formatDate(new Date()));
+        setCell(ws, LAYOUT.pagina.row, LAYOUT.pagina.col, page);
+
+        // Datos del cliente y de la actividad
+        setCell(ws, LAYOUT.cliente.row, LAYOUT.cliente.col, currentProject.client || 'Sin cliente');
+        setCell(ws, LAYOUT.contacto.row, LAYOUT.contacto.col, currentProject.clientContact || '');
+        setCell(ws, LAYOUT.codigo.row, LAYOUT.codigo.col, currentProject.codigo || currentProject.rif || currentProject.clientId || '');
+        setCell(ws, LAYOUT.cargo.row, LAYOUT.cargo.col, currentProject.cargo || '');
+        setCell(ws, LAYOUT.departamento.row, LAYOUT.departamento.col, currentProject.departamento || '');
+        setCell(ws, LAYOUT.telefono.row, LAYOUT.telefono.col, currentProject.telefono || '');
+        setCell(ws, LAYOUT.canal.row, LAYOUT.canal.col, currentProject.canal || '');
+        setCell(ws, LAYOUT.tipoServicio.row, LAYOUT.tipoServicio.col, currentProject.type || 'Consultor??a');
+        setCell(ws, LAYOUT.actividad.row, LAYOUT.actividad.col, currentProject.name || '');
+        setCell(ws, LAYOUT.gerencia.row, LAYOUT.gerencia.col, currentProject.gerencia || '');
+        setCell(ws, LAYOUT.consultor.row, LAYOUT.consultor.col, currentProject.teamLead?.name || 'Sin asignar');
+        setCell(ws, LAYOUT.otros.row, LAYOUT.otros.col, currentProject.otros || '');
+        setCell(ws, LAYOUT.observaciones.row, LAYOUT.observaciones.col, currentProject.notes || '');
+
+        // Proveedor (etiqueta estatica "Por Bytes Creativos" -> cambio si es Gal Secure)
+        if (clientInfo) setCell(ws, LAYOUT.proveedorLabel.row, LAYOUT.proveedorLabel.col, clientInfo.provider);
+
+        // Tareas + horas + costos
+        let totalHO = 0;
+        let totalEH = 0;
+        let totalDF = 0;
+        let totalPonderado = 0;
+        let totalCosto = 0;
+
+        currentTasks.forEach((task, i) => {
+          const row = LAYOUT.tareasInicio + i;
+          if (row > LAYOUT.tareasFin) return;
+
+          const start = task.start_time ? new Date(task.start_time) : null;
+          const end = task.end_time ? new Date(task.end_time) : null;
+          const hours = taskHours(task);
+          const { ho, eh, df } = splitTaskHours(task, hours);
+          const ponderado = round2(ho * 1 + eh * 1.5 + df * 2);
+          const costo = round2(ponderado * hourlyRate);
+
+          totalHO = round2(totalHO + ho);
+          totalEH = round2(totalEH + eh);
+          totalDF = round2(totalDF + df);
+          totalPonderado = round2(totalPonderado + ponderado);
+          totalCosto = round2(totalCosto + costo);
+
+          setCell(ws, row, TASK_COLS.descripcion, task.description || task.title || '');
+          setCell(ws, row, TASK_COLS.fecha, start ? formatDate(start) : '');
+          setCell(ws, row, TASK_COLS.horaInicio, start ? formatTime(start) : '');
+          setCell(ws, row, TASK_COLS.horaFin, end ? formatTime(end) : '');
+          setCell(ws, row, TASK_COLS.horas, hours > 0 ? hours : '');
+          setCell(ws, row, TASK_COLS.horasDefinitivas, ponderado > 0 ? ponderado : '');
+          setCell(ws, row, TASK_COLS.statusC, task.status === 'Completed' ? 'C' : '');
+          setCell(ws, row, TASK_COLS.statusP, task.status === 'Completed' ? '' : 'P');
+          setCell(ws, row, TASK_COLS.motivo, task.status === 'Completed' ? '' : task.notes || '');
+          setCell(ws, row, TASK_COLS.horasHO, ho > 0 ? ho : '');
+          setCell(ws, row, TASK_COLS.horasEH, eh > 0 ? eh : '');
+          setCell(ws, row, TASK_COLS.horasDF, df > 0 ? df : '');
+          setCell(ws, row, TASK_COLS.horasFactor, ponderado > 0 ? ponderado : '');
+          setCell(ws, row, TASK_COLS.costo, costo > 0 ? costo : '');
+        });
+
+        // Totales (fila 41)
+        const f = LAYOUT.totalFila;
+        setCell(ws, f, TASK_COLS.horasDefinitivas, totalPonderado > 0 ? totalPonderado : '');
+        setCell(ws, LAYOUT.totalHorasDefinitivas.row, LAYOUT.totalHorasDefinitivas.col, totalPonderado > 0 ? totalPonderado : '');
+        setCell(ws, f, TASK_COLS.horasHO, totalHO > 0 ? totalHO : '');
+        setCell(ws, f, TASK_COLS.horasEH, totalEH > 0 ? totalEH : '');
+        setCell(ws, f, TASK_COLS.horasDF, totalDF > 0 ? totalDF : '');
+        setCell(ws, f, TASK_COLS.horasFactor, totalPonderado > 0 ? totalPonderado : '');
+        setCell(ws, f, TASK_COLS.costo, totalCosto > 0 ? totalCosto : '');
+
+        // Aceptacion: nombres
+        setCell(ws, LAYOUT.nombreCliente.row, LAYOUT.nombreCliente.col, currentProject.clientContact || currentProject.client || '');
+        setCell(ws, LAYOUT.nombreProveedor.row, LAYOUT.nombreProveedor.col, currentProject.teamLead?.name || '');
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        return new Blob([buffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+      };
 
       for (let parte = 1; parte <= partes; parte++) {
         const slice = tasks.slice((parte - 1) * TASKS_PER_REPORT, parte * TASKS_PER_REPORT);
@@ -317,7 +319,7 @@ export const useProjectExport = () => {
           saveAs(blob, `Reporte_${sanitizedClient}_Parte${parte}.xlsx`);
         }
 
-        // Pequeña pausa entre descargas por si el navegador activa protecciones
+        // Peque??a pausa entre descargas por si el navegador activa protecciones
         if (parte < partes) await new Promise((r) => setTimeout(r, 500));
       }
 
