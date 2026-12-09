@@ -17,7 +17,7 @@ import { ProjectDetailModal } from "@/components/projects/ProjectDetailModal";
 import { ProjectFormModal } from "@/components/projects/ProjectFormModal";
 import { ProjectExportDialog } from "@/components/projects/ProjectExportDialog";
 import ProjectFilters from "@/components/projects/ProjectFilters";
-import { useProjects, useDeleteProject } from "@/hooks/useProjects";
+import { useProjectsWithTasks, useDeleteProject } from "@/hooks/useProjects";
 import { useClients } from "@/hooks/useClientes";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { useAuth } from "@/hooks/useAuth";
@@ -162,7 +162,7 @@ export default function Projects() {
     return (saved === "grid" || saved === "list") ? saved as ViewMode : "grid";
   });
 
-  const { data: rawProjects = [], isLoading: loading } = useProjects();
+  const { data: rawProjects = [], isLoading: loading } = useProjectsWithTasks();
   const { data: clients = [] } = useClients("");
 
   // Guardar filtros en localStorage (fallback)

@@ -102,28 +102,24 @@ const buildContactsPayload = (
 
 // ✅ Llaves ESTABLES: las listas se cachean una sola vez y el buscador filtra en memoria
 // (antes cada tecleo disparaba un refetch).
-// IMPORTANTE: la página de Clientes consume CLIENTS_WITH_CONTACTS_KEY, pero otras
-// pantallas usan CLIENTS_KEY. Los updates optimistas DEBEN tocar AMBAS llaves
-// (['clients'] NO hace match con ['clients_with_contacts'] en TanStack Query).
-const CLIENTS_KEY = ['clients'];
-const CLIENTS_WITH_CONTACTS_KEY = ['clients_with_contacts'];
-const CLIENTS_SOURCE_KEYS = [CLIENTS_KEY, CLIENTS_WITH_CONTACTS_KEY];
+// Llave CAN?NICA ?nica: clientes y contactos comparten la misma cach?/fetch (/customers).
+// Antes exist?an ['clients'] y ['clients_with_contacts'] (2 peticiones/cach?s). Ahora una sola.
+const CUSTOMERS_KEY = ['customers'] as const;
+// Compat: si qued? alguna cache vieja montada, la tocamos tambi?n en updates/invalidate.
+const CLIENTS_SOURCE_KEYS = [CUSTOMERS_KEY];
 
-// Aplica un updater a AMBAS llaves de clientes (optimistic create/edit/delete).
 const runOnClients = (queryClient: ReturnType<typeof useQueryClient>, updater: (old: any) => any) => {
   for (const key of CLIENTS_SOURCE_KEYS) {
     queryClient.setQueriesData({ queryKey: key }, updater);
   }
 };
 
-// Invalida AMBAS llaves para reconciliar con el servidor.
 const invalidateClients = (queryClient: ReturnType<typeof useQueryClient>) => {
   for (const key of CLIENTS_SOURCE_KEYS) {
     queryClient.invalidateQueries({ queryKey: key });
   }
 };
 
-// Snapshot de AMBAS llaves para poder restaurar si la mutación falla.
 const clientsSnapshot = (queryClient: ReturnType<typeof useQueryClient>): [unknown, unknown][] => {
   const pairs: [unknown, unknown][] = [];
   for (const key of CLIENTS_SOURCE_KEYS) {
@@ -139,43 +135,43 @@ const restorePrevious = (queryClient: ReturnType<typeof useQueryClient>, previou
   }
 };
 
-export const useClientsWithContacts = (searchQuery?: string, enabled = true) => {
-    const fetchClientsWithContacts = async (): Promise<ClientWithContacts[]> => {
-        try {
-            const response = await customersApi.getAll();
-            const clientsData = Array.isArray(response) ? response : response?.records || [];
+const fetchCustomers = async (): Promise<ClientWithContacts[]> => {
+    try {
+        const response = await customersApi.getAll();
+        const clientsData = Array.isArray(response) ? response : response?.records || [];
+        if (!clientsData || clientsData.length === 0) return [];
 
-            if (!clientsData || clientsData.length === 0) return [];
+        const activeClients = clientsData.filter((client: any) =>
+            client.deleted_at === null ||
+            client.deleted_at === undefined ||
+            client.deleted_at === 'null'
+        );
 
-            const activeClients = clientsData.filter((client: any) =>
-                client.deleted_at === null ||
-                client.deleted_at === undefined ||
-                client.deleted_at === 'null'
-            );
+        const clients: ClientWithContacts[] = activeClients.map((client: any) => ({
+            ...client,
+            contacts: client.contacts || [],
+        }));
 
-            const clients: ClientWithContacts[] = activeClients.map((client: any) => ({
-                ...client,
-                contacts: client.contacts || []
-            }));
-
-            clients.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-
-            return clients;
-        } catch (err) {
-            console.error('Error en useClientsWithContacts:', err)
-            return []
-        }
+        clients.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        return clients;
+    } catch (err) {
+        console.error('Error en fetchCustomers:', err)
+        return []
     }
+};
 
-    const query = useQuery({
-        queryKey: CLIENTS_WITH_CONTACTS_KEY,
-        queryFn: fetchClientsWithContacts,
-        enabled: enabled !== false,
-        retry: false,
-        staleTime: 30_000,
-    });
+const useCustomersBase = (enabled = true) => useQuery({
+    queryKey: CUSTOMERS_KEY,
+    queryFn: fetchCustomers,
+    enabled: enabled !== false,
+    retry: false,
+    staleTime: 30_000,
+});
 
-    // ✅ Filtro client-side por invocación (sin duplicar peticiones por tecleo)
+export const useClientsWithContacts = (searchQuery?: string, enabled = true) => {
+    const query = useCustomersBase(enabled);
+
+    // Filtro client-side por invocaci?n (sin duplicar peticiones por tecleo)
     const data = useMemo(() => {
         const all = query.data ?? [];
         if (!searchQuery) return all;
@@ -190,29 +186,11 @@ export const useClientsWithContacts = (searchQuery?: string, enabled = true) => 
     return { ...query, data };
 }
 
-export const useClients = (searchQuery?: string) => {
-    const fetchClients = async (): Promise<Client[]> => {
-        try {
-            const response = await customersApi.getAll();
-            const clientsData = Array.isArray(response) ? response : response?.records || [];
-
-            const activeClients = clientsData.filter((c: any) =>
-                c.deleted_at === null ||
-                c.deleted_at === undefined ||
-                c.deleted_at === 'null'
-            );
-
-            return (activeClients || []) as Client[];
-        } catch (err) {
-            console.error('Error en useClients:', err)
-            return []
-        }
-    }
-
-    const query = useQuery({ queryKey: CLIENTS_KEY, queryFn: fetchClients, retry: false, staleTime: 30_000 });
+export const useClients = (searchQuery?: string, enabled = true) => {
+    const query = useCustomersBase(enabled);
 
     const data = useMemo(() => {
-        const all = query.data ?? [];
+        const all = (query.data ?? []) as Client[];
         if (!searchQuery) return all;
         const search = searchQuery.toLowerCase();
         return all.filter(c =>
@@ -252,8 +230,8 @@ export const useCreateClient = () => {
             return newClient as Client
         },
         onMutate: async (data) => {
-            await queryClient.cancelQueries({ queryKey: CLIENTS_KEY });
-            await queryClient.cancelQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY });
+            await queryClient.cancelQueries({ queryKey: CUSTOMERS_KEY });
+            
             const previous = clientsSnapshot(queryClient);
 
             // ✅ UPDATE OPTIMISTA: el cliente aparece al instante
@@ -305,8 +283,8 @@ export const useUpdateClient = () => {
             return updated as Client
         },
         onMutate: async ({ id, data }) => {
-            await queryClient.cancelQueries({ queryKey: CLIENTS_KEY });
-            await queryClient.cancelQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY });
+            await queryClient.cancelQueries({ queryKey: CUSTOMERS_KEY });
+            
             const previous = clientsSnapshot(queryClient);
 
             // ✅ UPDATE OPTIMISTA: los campos editados cambian al instante
@@ -354,8 +332,8 @@ export const useDeleteClient = () => {
             return true
         },
         onMutate: async (id) => {
-            await queryClient.cancelQueries({ queryKey: CLIENTS_KEY });
-            await queryClient.cancelQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY });
+            await queryClient.cancelQueries({ queryKey: CUSTOMERS_KEY });
+            
             const previous = clientsSnapshot(queryClient);
 
             // ✅ DELETE OPTIMISTA: desaparece al instante
@@ -388,8 +366,8 @@ export const useCreateContact = () => {
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['client_contacts', variables.client_id] })
-            queryClient.invalidateQueries({ queryKey: CLIENTS_KEY })
-            queryClient.invalidateQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY })
+            invalidateClients(queryClient)
+            invalidateClients(queryClient)
             toast.success('Contacto agregado correctamente')
         },
         onError: (error: Error) => toast.error(`Error: ${error.message}`),
@@ -404,8 +382,8 @@ export const useDeleteContact = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['client_contacts'] })
-            queryClient.invalidateQueries({ queryKey: CLIENTS_KEY })
-            queryClient.invalidateQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY })
+            invalidateClients(queryClient)
+            invalidateClients(queryClient)
         },
     })
 }
@@ -445,8 +423,8 @@ export const useSaveClientWithContacts = () => {
             }
         },
         onMutate: async ({ client, contacts, isEditing }) => {
-            await queryClient.cancelQueries({ queryKey: CLIENTS_KEY });
-            await queryClient.cancelQueries({ queryKey: CLIENTS_WITH_CONTACTS_KEY });
+            await queryClient.cancelQueries({ queryKey: CUSTOMERS_KEY });
+            
             const previous = clientsSnapshot(queryClient);
             let tempId: string | null = null;
 

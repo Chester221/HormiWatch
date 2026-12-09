@@ -96,51 +96,78 @@ const restorePrevious = (queryClient: ReturnType<typeof useQueryClient>, previou
   }
 };
 
-export const useProjects = (enabled = true) => {
+const fetchProjectsList = async (signal?: AbortSignal): Promise<Project[]> => {
+  try {
+    const projects = await fetchAllPages<any>(
+      (page, pageSignal) => projectsApi.getAll({ page, take: 100 }, pageSignal),
+      { take: 100, signal },
+    );
+    return projects.map((project: any) => normalizeProject(project));
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.error('Error in useProjectsList:', err);
+    return [];
+  }
+};
+
+// Lista liviana de proyectos (SIN traer /tasks). Usar en vistas que no necesitan horas por tarea.
+export const useProjectsList = (enabled = true) => {
   return useQuery({
     queryKey: PROJECTS_KEY,
     enabled: enabled !== false,
-    queryFn: async ({ signal }): Promise<Project[]> => {
-      try {
-        const projects = await fetchAllPages<Record<string, unknown>>(
-          (page, pageSignal) =>
-            projectsApi.getAll({ order: 'DESC', take: 100, page }, pageSignal),
-          { take: 100, signal },
-        );
+    staleTime: 30_000,
+    retry: false,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    queryFn: ({ signal }) => fetchProjectsList(signal),
+  });
+};
 
-        if (!projects.length) {
-          return [];
-        }
+// Compat: alias liviano (no trae tareas). Para horas/tareas embebidas usar useProjectsWithTasks().
+export const useProjects = useProjectsList;
 
-        const rawTasks = await fetchAllPages<Record<string, unknown>>(
-          (page, pageSignal) => tasksApi.getAll(
-            { order: 'DESC', take: 100, page },
-            pageSignal,
-          ),
-          { take: 100, signal },
-        );
-
-        // ✅ NORMALIZAR al formato legacy (incluye project_id de la relación anidada)
-        const tasks = rawTasks.map(normalizeTask);
-
-        const tasksByProject: Record<string, any[]> = {};
-        tasks.forEach((task: any) => {
-          if (task.project_id) {
-            if (!tasksByProject[task.project_id]) {
-              tasksByProject[task.project_id] = [];
-            }
-            tasksByProject[task.project_id].push(task);
-          }
-        });
-
-        return projects.map((project: any) => normalizeProject(project, tasksByProject));
-      } catch (err) {
-        if (signal?.aborted) throw err;
-        console.error('Error in useProjects:', err);
-        return [];
-      }
+// Proyectos + tareas embebidas (solo donde se necesitan horas/progreso/export por tareas).
+// Reutiliza el fetch de tareas y NO a?ade una key distinta: compone projects + tasks.
+export const useProjectsWithTasks = (enabled = true) => {
+  const projectsQuery = useProjectsList(enabled);
+  // Reusa ['tasks', undefined, undefined] (misma query que Dashboard/Technician)
+  const tasksQuery = useQuery({
+    queryKey: ['tasks', undefined, undefined],
+    enabled: enabled !== false,
+    staleTime: 30_000,
+    retry: false,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => {
+      const rawTasks = await fetchAllPages<Record<string, unknown>>(
+        (page, pageSignal) => tasksApi.getAll({ page, take: 100 }, pageSignal),
+        { take: 100, signal },
+      );
+      return rawTasks.map(normalizeTask);
     },
   });
+
+  const data = (projectsQuery.data ?? []).map((project: any) => {
+    const tasksByProject: Record<string, any[]> = {};
+    (tasksQuery.data ?? []).forEach((task: any) => {
+      if (!task.project_id) return;
+      (tasksByProject[task.project_id] ||= []).push(task);
+    });
+    return normalizeProject(project, tasksByProject);
+  });
+
+  return {
+    ...projectsQuery,
+    data,
+    isLoading: projectsQuery.isLoading || tasksQuery.isLoading,
+    isFetching: projectsQuery.isFetching || tasksQuery.isFetching,
+    isError: projectsQuery.isError || tasksQuery.isError,
+    error: projectsQuery.error || tasksQuery.error,
+    refetch: async () => {
+      const [p] = await Promise.all([projectsQuery.refetch(), tasksQuery.refetch()]);
+      return p;
+    },
+  } as typeof projectsQuery;
 };
 
 export const useCreateProject = () => {

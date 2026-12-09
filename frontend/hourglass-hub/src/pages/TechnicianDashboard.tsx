@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { CheckSquare, Clock, FolderKanban, TrendingUp, Loader2, AlertTriangle, RefreshCw, Shield, LayoutDashboard } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTasks, useCreateTasks } from "@/hooks/useTasks";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectsList } from "@/hooks/useProjects";
 import { CreateTaskModal } from "@/components/tasks/CreateTaskModal";
 import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { ManageMemberModal } from "@/components/team/ManageMemberModal";
@@ -59,7 +59,7 @@ const TechnicianDashboard = () => {
   }
 
   const { data: allTasks = [], isLoading: isLoadingTasks, error: tasksError, refetch: refetchTasks } = useTasks();
-  const { data: allProjects = [], isLoading: isLoadingProjects, error: projectsError, refetch: refetchProjects } = useProjects();
+  const { data: allProjects = [], isLoading: isLoadingProjects, error: projectsError, refetch: refetchProjects } = useProjectsList();
   const { data: services = [] } = useServices();
   const createTasksMutation = useCreateTasks();
 

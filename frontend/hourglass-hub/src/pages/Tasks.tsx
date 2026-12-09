@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTasks, useCreateTasks, useUpdateTask, useDeleteTask } from "@/hooks/useTasks";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectsList } from "@/hooks/useProjects";
 import { useServices } from "@/hooks/useServices";
 import { useHolidays } from "@/hooks/useHolidays";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
@@ -80,7 +80,7 @@ export default function Tasks() {
   const [taskToDelete, setTaskToDelete] = useState<any>(null);
 
   const { data: allTasks = [], isLoading, isError, error, refetch } = useTasks();
-  const { data: allProjects = [] } = useProjects();
+  const { data: allProjects = [] } = useProjectsList();
   const { data: services = [] } = useServices();
   const { holidays } = useHolidays();
 

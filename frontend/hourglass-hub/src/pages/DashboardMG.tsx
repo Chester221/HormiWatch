@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTasks } from "@/hooks/useTasks";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectsList } from "@/hooks/useProjects";
 import { useClientsWithContacts } from "@/hooks/useClientes";
 import { useServices } from "@/hooks/useServices";
 import { useTechnicians } from "@/hooks/useTeamMembers";
@@ -60,7 +60,7 @@ const DashboardMG = () => {
 
   // Hooks
   const { data: tasks = [], isLoading: isLoadingTasks } = useTasks();
-  const { data: projects = [], isLoading: isLoadingProjects } = useProjects();
+  const { data: projects = [], isLoading: isLoadingProjects } = useProjectsList();
   const { data: clients = [] } = useClientsWithContacts();
   const { data: services = [] } = useServices();
   const { data: technicians = [] } = useTechnicians();

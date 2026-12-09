@@ -28,7 +28,7 @@ import {
   useClientsWithContacts, useDeleteClient, formatCompanyPhone, companyPhoneHref,
   type ClientWithContacts,
 } from "@/hooks/useClientes";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectsList } from "@/hooks/useProjects";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -295,7 +295,7 @@ export default function Clients() {
   const deleteClientMutation = useDeleteClient();
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const { data: rawProjects = [], isLoading: projectsLoading } = useProjects();
+  const { data: rawProjects = [], isLoading: projectsLoading } = useProjectsList();
   const projectsData = rawProjects as ProjectRef[];
 
   const totalContacts = clients.reduce((acc, c) => acc + c.contacts.length, 0);
