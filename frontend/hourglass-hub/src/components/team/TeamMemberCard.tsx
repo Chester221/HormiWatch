@@ -29,7 +29,6 @@ export interface TeamMemberLike {
   department?: string | null;
   deparment?: string | null;
   company?: string | null;
-  whatsappPhone?: string | null;
   lastConnection?: string | null;
   role?: string | { name?: string };
   name?: string;
@@ -42,7 +41,6 @@ export interface TeamMemberLike {
     deparment?: string;
     department?: string;
     company?: string;
-    whatsappPhone?: string;
     profilePicture?: string;
     createdAt?: string;
   };

@@ -69,7 +69,7 @@ export default function Profile() {
                             company: company.trim() || null,
                         });
                     } catch (e: any) {
-                        toast.error(`Error al guardar WhatsApp: ${e?.message || "desconocido"}`);
+                        toast.error(`Error al guardar datos del perfil: ${e?.message || "desconocido"}`);
                     }
                 }
                 await refreshProfile();
