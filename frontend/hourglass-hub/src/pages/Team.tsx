@@ -299,7 +299,6 @@ export default function Team() {
     position?: string | null;
     department?: string | null;
     company?: string | null;
-    whatsappPhone?: string | null;
   }) => {
     if (!data?.id) return;
     // ✅ UPDATE OPTIMISTA: se refleja al instante, sin esperar el refetch
@@ -313,7 +312,6 @@ export default function Team() {
         position: data.position || null,
         deparment: data.department || null,
         company: data.company || null,
-        whatsappPhone: data.whatsappPhone || null,
       },
     });
     setEditOpen(false);

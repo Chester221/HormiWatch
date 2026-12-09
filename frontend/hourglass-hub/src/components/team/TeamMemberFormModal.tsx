@@ -5,6 +5,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import {
   Loader2, Mail, Phone, User, Save, X, Lock,
@@ -59,6 +62,16 @@ interface TeamMemberFormModalProps {
   onSubmit: (data: UserFormData) => void;
 }
 
+const COUNTRY_CODES = ['+58', '+54', '+1', '+57', '+56'] as const;
+const COUNTRY_LABELS: Record<string, string> = {
+  '+58': 'Venezuela (+58)',
+  '+54': 'Argentina (+54)',
+  '+1': 'EE.UU. (+1)',
+  '+57': 'Colombia (+57)',
+  '+56': 'Chile (+56)',
+};
+const VE_AREA_CODES = ['0412', '0414', '0416', '0422', '0424', '0426'] as const;
+
 const getFullName = (member: MemberLike | null | undefined) => {
   if (member?.full_name) return member.full_name;
   if (member?.profile?.name) {
@@ -70,6 +83,89 @@ const getFullName = (member: MemberLike | null | undefined) => {
 const inputClassName =
   "h-11 text-sm bg-muted/50 border-transparent rounded-xl focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 transition-all";
 
+const normalizeDigits = (value: string, max = 20) => value.replace(/\D/g, '').slice(0, max);
+
+const parseIdCard = (raw?: string | null): { type: 'V' | 'E'; number: string } => {
+  const value = String(raw || '').trim();
+  if (!value) return { type: 'V', number: '' };
+  const match = value.match(/^([VEve])[\s-]*(\d+)$/);
+  if (match) return { type: match[1].toUpperCase() as 'V' | 'E', number: match[2] };
+  const digits = normalizeDigits(value, 12);
+  const typeMatch = value.match(/^([VEve])/);
+  if (digits) return { type: (typeMatch?.[1].toUpperCase() as 'V' | 'E') || 'V', number: digits };
+  return { type: 'V', number: '' };
+};
+
+const composeIdCard = (type: 'V' | 'E', number: string): string | null => {
+  const digits = normalizeDigits(number, 12);
+  if (!digits) return null;
+  return `${type}-${digits}`;
+};
+
+const detectCountryCode = (value: string): string => {
+  const match = value.match(/^(\+\d{1,3})/);
+  if (!match) return '+58';
+  return (COUNTRY_CODES as readonly string[]).includes(match[1]) ? match[1] : '+58';
+};
+
+const parsePhone = (raw?: string | null): { country: string; area: string; number: string; rawFallback: string } => {
+  const value = String(raw || '').trim();
+  if (!value) return { country: '+58', area: '0412', number: '', rawFallback: '' };
+
+  const country = detectCountryCode(value.replace(/\s+/g, ''));
+  let rest = value.trim();
+  if (rest.startsWith(country)) rest = rest.slice(country.length).trim();
+  rest = rest.replace(/^[()\s-]+/, '');
+
+  const digits = normalizeDigits(rest, 16);
+  if (!digits) return { country, area: country === '+58' ? '0412' : '', number: '', rawFallback: value };
+
+  if (country === '+58') {
+    // Accept formats like 0412xxxxxxx, 412xxxxxxx, 0412-xxxxxxx etc.
+    let area = '0412';
+    let number = digits;
+    const withZero = digits.match(/^(0?4(?:12|14|16|22|24|26))(\d{7})$/);
+    if (withZero) {
+      const a = withZero[1].startsWith('0') ? withZero[1] : `0${withZero[1]}`;
+      area = (VE_AREA_CODES as readonly string[]).includes(a) ? a : '0412';
+      number = withZero[2];
+      return { country, area, number, rawFallback: value };
+    }
+    const known = digits.match(/^(0?(?:412|414|416|422|424|426))(\d+)$/);
+    if (known) {
+      const a = known[1].startsWith('0') ? known[1] : `0${known[1]}`;
+      if ((VE_AREA_CODES as readonly string[]).includes(a)) {
+        return { country, area: a, number: known[2], rawFallback: value };
+      }
+    }
+    // Fallback: keep digits as number so user can fix; preserve raw for untouched save.
+    return { country, area: '0412', number: digits, rawFallback: value };
+  }
+
+  // Non-VE: split area (1-4 digits) and number best-effort
+  if (digits.length > 4) {
+    const area = digits.slice(0, Math.min(4, Math.max(1, digits.length - 6)));
+    const number = digits.slice(area.length);
+    return { country, area, number, rawFallback: value };
+  }
+  return { country, area: '', number: digits, rawFallback: value };
+};
+
+const composePhone = (country: string, area: string, number: string): string | null => {
+  const areaDigits = normalizeDigits(area, 4);
+  const numberDigits = normalizeDigits(number, 12);
+  if (!areaDigits && !numberDigits) return null;
+  if (!areaDigits || !numberDigits) return null;
+
+  if (country === '+58') {
+    const normalizedArea = areaDigits.startsWith('0') ? areaDigits.slice(1) : areaDigits;
+    if (!/^(412|414|416|422|424|426)$/.test(normalizedArea)) return null;
+    return `+58 ${normalizedArea}-${numberDigits}`;
+  }
+
+  return `${country} ${areaDigits}-${numberDigits}`;
+};
+
 export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: TeamMemberFormModalProps) {
   const { profile } = useAuth();
   const userRole = typeof profile?.role === "string" ? profile?.role : profile?.role?.name || "Technician";
@@ -78,8 +174,12 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    phone: "",
-    idCard: "",
+    phoneCountry: "+58",
+    phoneArea: "0412",
+    phoneNumber: "",
+    phoneRawFallback: "",
+    idCardType: "V" as 'V' | 'E',
+    idCardNumber: "",
     position: "",
     department: "",
     company: "",
@@ -89,11 +189,17 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
 
   useEffect(() => {
     if (member && open) {
+      const parsedId = parseIdCard(member.idCard || member.cedula || member.profile?.idCard || "");
+      const parsedPhone = parsePhone(member.phone || member?.profile?.phone || "");
       setFormData({
         name: getFullName(member),
         email: member.email || "",
-        phone: member.phone || member?.profile?.phone || "",
-        idCard: member.idCard || member.cedula || member.profile?.idCard || "",
+        phoneCountry: parsedPhone.country,
+        phoneArea: parsedPhone.area || (parsedPhone.country === '+58' ? '0412' : ''),
+        phoneNumber: parsedPhone.number,
+        phoneRawFallback: parsedPhone.rawFallback,
+        idCardType: parsedId.type,
+        idCardNumber: parsedId.number,
         position: member.position || member.profile?.position || "",
         department:
           member.department || member.profile?.department || member.profile?.deparment || member.deparment || "",
@@ -102,7 +208,19 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
       setErrors({});
     }
     if (!member && open) {
-      setFormData({ name: "", email: "", phone: "", idCard: "", position: "", department: "", company: "" });
+      setFormData({
+        name: "",
+        email: "",
+        phoneCountry: "+58",
+        phoneArea: "0412",
+        phoneNumber: "",
+        phoneRawFallback: "",
+        idCardType: "V",
+        idCardNumber: "",
+        position: "",
+        department: "",
+        company: "",
+      });
       setErrors({});
     }
   }, [member, open]);
@@ -111,7 +229,35 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
     const newErrors: Record<string, string> = {};
     if (!formData.name.trim()) newErrors.name = "El nombre es obligatorio";
     if (!formData.email.trim()) newErrors.email = "El email es obligatorio";
-    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inválido";
+    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inv?lido";
+
+    const phoneNumberDigits = normalizeDigits(formData.phoneNumber, 12);
+    const phoneAreaDigits = normalizeDigits(formData.phoneArea, 4);
+    const rawFallback = formData.phoneRawFallback.trim();
+    const parsedFallback = rawFallback ? parsePhone(rawFallback) : null;
+    const fallbackWasUnparseable = !!(
+      rawFallback &&
+      parsedFallback &&
+      !composePhone(parsedFallback.country, parsedFallback.area, parsedFallback.number)
+    );
+    const phoneLooksUntouched =
+      !!rawFallback &&
+      formData.phoneCountry === (parsedFallback?.country || '+58') &&
+      formData.phoneArea === (parsedFallback?.area || (formData.phoneCountry === '+58' ? '0412' : '')) &&
+      formData.phoneNumber === (parsedFallback?.number || '');
+
+    // Consider phone "entered" when user provided a number (or typed an area for non-VE).
+    const hasAnyPhoneInput = !!phoneNumberDigits || (formData.phoneCountry !== '+58' && !!phoneAreaDigits);
+    if (hasAnyPhoneInput) {
+      const composed = composePhone(formData.phoneCountry, formData.phoneArea, formData.phoneNumber);
+      if (!composed) newErrors.phone = "Completa pa?s, c?digo de ?rea y n?mero";
+    } else if (fallbackWasUnparseable && !phoneLooksUntouched && (phoneAreaDigits || phoneNumberDigits)) {
+      newErrors.phone = "Completa pa?s, c?digo de ?rea y n?mero";
+    }
+
+    const idDigits = normalizeDigits(formData.idCardNumber, 12);
+    if (formData.idCardNumber && !idDigits) newErrors.idCard = "La c?dula debe contener solo n?meros";
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -120,12 +266,36 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
     if (!validateForm()) return;
     setIsLoading(true);
     try {
+      const composedPhone = composePhone(formData.phoneCountry, formData.phoneArea, formData.phoneNumber);
+      const rawFallback = formData.phoneRawFallback.trim();
+      const phoneNumberDigits = normalizeDigits(formData.phoneNumber, 12);
+      const phoneAreaDigits = normalizeDigits(formData.phoneArea, 4);
+      const hasAnyPhoneInput = !!phoneNumberDigits || (formData.phoneCountry !== '+58' && !!phoneAreaDigits);
+      const parsedFallback = rawFallback ? parsePhone(rawFallback) : null;
+      const fallbackWasUnparseable = !!(
+        rawFallback &&
+        parsedFallback &&
+        !composePhone(parsedFallback.country, parsedFallback.area, parsedFallback.number)
+      );
+      const phoneLooksUntouched =
+        !!rawFallback &&
+        formData.phoneCountry === (parsedFallback?.country || '+58') &&
+        formData.phoneArea === (parsedFallback?.area || (formData.phoneCountry === '+58' ? '0412' : '')) &&
+        formData.phoneNumber === (parsedFallback?.number || '');
+
+      // Preserve unparseable legacy phone only when user didn't modify parsed fields.
+      let phone = composedPhone;
+      if (!composedPhone && fallbackWasUnparseable && phoneLooksUntouched && !hasAnyPhoneInput) {
+        phone = rawFallback;
+      } else if (!composedPhone && !hasAnyPhoneInput) {
+        phone = null;
+      }
       await onSubmit({
         id: member?.id,
         name: formData.name,
         email: formData.email,
-        phone: formData.phone || null,
-        idCard: formData.idCard || null,
+        phone,
+        idCard: composeIdCard(formData.idCardType, formData.idCardNumber),
         position: formData.position || null,
         department: formData.department || null,
         company: formData.company || null,
@@ -149,7 +319,7 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
         hideCloseButton
         className="flex w-[calc(100%-2rem)] max-w-2xl max-h-[80vh] flex-col gap-0 overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl sm:rounded-2xl"
       >
-        <DialogDescription className="sr-only">Formulario de edición de usuario</DialogDescription>
+        <DialogDescription className="sr-only">Formulario de edici?n de usuario</DialogDescription>
 
         {/* Header fijo */}
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border/40 bg-card px-6 py-4">
@@ -179,7 +349,7 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
                 <span className="ml-1 text-[10px] text-red-400">*</span>
               </Label>
               <Input
-                placeholder="Juan Pérez"
+                placeholder="Juan P?rez"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className={`${inputClassName} ${errors.name ? "border-red-400 focus-visible:ring-red-100" : ""}`}
@@ -197,7 +367,7 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-primary/10">
                   <Mail className="h-3 w-3 text-primary" strokeWidth={2} />
                 </span>
-                Correo electrónico
+                Correo electr?nico
                 <span className="ml-1 text-[10px] text-red-400">*</span>
               </Label>
               <div className="relative">
@@ -225,37 +395,118 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
               )}
             </div>
 
-            {/* Teléfono */}
+            {/* Tel?fono */}
             <div className="sm:col-span-2">
               <Label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-primary/10">
                   <Phone className="h-3 w-3 text-primary" strokeWidth={2} />
                 </span>
-                Teléfono
+                Tel?fono
                 <span className="ml-1 text-[10px] font-light text-muted-foreground/50">(Opcional)</span>
               </Label>
-              <Input
-                placeholder="+58 412-1234567"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className={inputClassName}
-              />
+              <div className="grid grid-cols-[96px_110px_1fr] gap-2">
+                <Select
+                  value={formData.phoneCountry}
+                  onValueChange={(value) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      phoneCountry: value,
+                      phoneArea: value === '+58' ? (VE_AREA_CODES.includes(prev.phoneArea as any) ? prev.phoneArea : '0412') : '',
+                    }));
+                  }}
+                >
+                  <SelectTrigger className={`h-11 rounded-xl bg-muted/50 border-transparent text-sm ${errors.phone ? "border-red-400" : ""}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COUNTRY_CODES.map((code) => (
+                      <SelectItem key={code} value={code}>{COUNTRY_LABELS[code] || code}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {formData.phoneCountry === '+58' ? (
+                  <Select
+                    value={formData.phoneArea}
+                    onValueChange={(value) => setFormData({ ...formData, phoneArea: value })}
+                  >
+                    <SelectTrigger className={`h-11 rounded-xl bg-muted/50 border-transparent text-sm ${errors.phone ? "border-red-400" : ""}`}>
+                      <SelectValue placeholder="0412" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VE_AREA_CODES.map((code) => (
+                        <SelectItem key={code} value={code}>{code}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={formData.phoneArea}
+                    onChange={(e) => setFormData({ ...formData, phoneArea: normalizeDigits(e.target.value, 4) })}
+                    placeholder="?rea"
+                    inputMode="numeric"
+                    maxLength={4}
+                    className={`${inputClassName} ${errors.phone ? "border-red-400 focus-visible:ring-red-100" : ""}`}
+                  />
+                )}
+
+                <Input
+                  value={formData.phoneNumber}
+                  onChange={(e) => setFormData({ ...formData, phoneNumber: normalizeDigits(e.target.value, 10) })}
+                  placeholder={formData.phoneCountry === '+58' ? "1234567" : "N?mero"}
+                  inputMode="numeric"
+                  maxLength={10}
+                  className={`${inputClassName} ${errors.phone ? "border-red-400 focus-visible:ring-red-100" : ""}`}
+                />
+              </div>
+              {errors.phone ? (
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-red-500">
+                  <X className="h-3 w-3" /> {errors.phone}
+                </p>
+              ) : (
+                <p className="mt-1 text-[10px] text-muted-foreground/60">
+                  {formData.phoneCountry === '+58'
+                    ? 'Venezuela: selecciona c?digo de ?rea y escribe el n?mero'
+                    : 'Selecciona pa?s, escribe c?digo de ?rea y n?mero'}
+                </p>
+              )}
             </div>
 
-            {/* Cédula */}
+            {/* C?dula */}
             <div>
               <Label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-primary/10">
                   <CreditCard className="h-3 w-3 text-primary" strokeWidth={2} />
                 </span>
-                Cédula
+                C?dula
               </Label>
-              <Input
-                placeholder="Ej. 12345678"
-                value={formData.idCard}
-                onChange={(e) => setFormData({ ...formData, idCard: e.target.value })}
-                className={inputClassName}
-              />
+              <div className="grid grid-cols-[76px_1fr] gap-2">
+                <Select
+                  value={formData.idCardType}
+                  onValueChange={(value) => setFormData({ ...formData, idCardType: value as 'V' | 'E' })}
+                >
+                  <SelectTrigger className="h-11 rounded-xl bg-muted/50 border-transparent text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="V">V</SelectItem>
+                    <SelectItem value="E">E</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Input
+                  placeholder="12345678"
+                  value={formData.idCardNumber}
+                  onChange={(e) => setFormData({ ...formData, idCardNumber: normalizeDigits(e.target.value, 12) })}
+                  inputMode="numeric"
+                  maxLength={12}
+                  className={`${inputClassName} ${errors.idCard ? "border-red-400 focus-visible:ring-red-100" : ""}`}
+                />
+              </div>
+              {errors.idCard && (
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-red-500">
+                  <X className="h-3 w-3" /> {errors.idCard}
+                </p>
+              )}
             </div>
 
             {/* Cargo */}
@@ -283,7 +534,7 @@ export function TeamMemberFormModal({ open, onOpenChange, member, onSubmit }: Te
                 Departamento
               </Label>
               <Input
-                placeholder="Ej. Tecnología"
+                placeholder="Ej. Tecnolog?a"
                 value={formData.department}
                 onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                 className={inputClassName}

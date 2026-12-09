@@ -28,7 +28,6 @@ export interface UserProfile {
     email_notifications?: boolean
     task_reminders?: boolean
     weekly_summary?: boolean
-    whatsappPhone?: string | null
     phone?: string | null
     idCard?: string | null
     position?: string | null
@@ -146,7 +145,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 role,
                 dark_mode: preferences.dark_mode ?? false,
                 preferences,
-                whatsappPhone: p.whatsappPhone ?? null,
                 phone: p.phone ?? null,
                 idCard: p.idCard ?? null,
                 position: p.position ?? null,

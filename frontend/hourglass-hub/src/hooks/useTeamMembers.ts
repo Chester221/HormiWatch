@@ -19,7 +19,6 @@ export interface TeamMember {
     department?: string | null
     deparment?: string | null
     company?: string | null
-    whatsappPhone?: string | null
     lastConnection?: string | null
     is_active?: boolean
     profile?: {
@@ -32,8 +31,6 @@ export interface TeamMember {
         deparment?: string
         department?: string
         company?: string
-        whatsappPhone?: string
-        whatsapp_phone?: string
         profilePicture?: string
     }
 }
@@ -109,8 +106,6 @@ export const useTeamMembers = (options?: {
                 department:
                     m.department ?? m.profile?.department ?? m.profile?.deparment ?? null,
                 company: m.company ?? m.profile?.company ?? null,
-                whatsappPhone:
-                    m.whatsappPhone ?? m.profile?.whatsappPhone ?? m.profile?.whatsapp_phone ?? null,
                 lastConnection: m.lastConnection ?? null,
             }));
 
@@ -248,7 +243,6 @@ export const useUpdateTeamMember = () => {
                     if (data.position !== undefined) patch.position = data.position;
                     if (data.department !== undefined) patch.department = data.department;
                     if (data.company !== undefined) patch.company = data.company;
-                    if (data.whatsappPhone !== undefined) patch.whatsappPhone = data.whatsappPhone;
                     if (data.lastConnection !== undefined) patch.lastConnection = data.lastConnection;
                     if (data.role !== undefined) patch.role = data.role;
                     if (data.isActive !== undefined || data.is_active !== undefined) {
