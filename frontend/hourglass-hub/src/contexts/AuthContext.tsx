@@ -50,7 +50,7 @@ interface AuthContextType {
     signIn: (email: string, password: string) => Promise<{ error: any | null; profile?: UserProfile | null }>
     signUp: (email: string, password: string, metadata?: { full_name?: string }) => Promise<{ error: any | null }>
     signOut: () => Promise<void>
-    updateProfile: (updates: Partial<Pick<UserProfile, 'full_name' | 'avatar_url' | 'dark_mode'>>) => Promise<{ error: Error | null }>
+    updateProfile: (updates: Partial<Pick<UserProfile, 'full_name' | 'avatar_url' | 'dark_mode' | 'idCard' | 'position' | 'company'>> & { deparment?: string | null }) => Promise<{ error: Error | null }>
     uploadAvatar: (file: File) => Promise<{ url: string | null; error: Error | null }>
     refreshProfile: () => Promise<void>
     setCreatingUser: (value: boolean) => void
@@ -336,9 +336,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     // ✅ CORREGIDO: updateProfile envía full_name correctamente
-    const updateProfile = async (updates: Partial<Pick<UserProfile, 'full_name' | 'avatar_url' | 'dark_mode'>>) => {
+    // Actualiza perfil en una sola petición y sincroniza estado local (sin recargar sesión)
+    const updateProfile = async (
+        updates: Partial<Pick<UserProfile, 'full_name' | 'avatar_url' | 'dark_mode' | 'idCard' | 'position' | 'company'>> & {
+            deparment?: string | null;
+        }
+    ) => {
         if (!user) return { error: new Error('No hay usuario autenticado') };
-        
+
         try {
             const body: {
                 full_name?: string;
@@ -346,6 +351,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 lastName?: string;
                 avatar_url?: string;
                 preferences?: UserProfile['preferences'];
+                idCard?: string | null;
+                position?: string | null;
+                deparment?: string | null;
+                company?: string | null;
             } = {};
 
             if (updates.dark_mode !== undefined) {
@@ -359,16 +368,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (updates.full_name !== undefined) {
                 const fullName = updates.full_name.trim();
                 body.full_name = fullName;
-                // ✅ Mantener name/lastName sincronizados en el perfil: Team, modales
-                // y listas leen esos campos. Primera palabra → name, el resto → lastName.
+                // Mantener name/lastName sincronizados: Team/modales/listas leen esos campos.
                 const [first, ...rest] = fullName.split(/\s+/);
                 body.name = first ?? '';
                 body.lastName = rest.join(' ') || '';
             }
 
+            if (updates.idCard !== undefined) body.idCard = updates.idCard;
+            if (updates.position !== undefined) body.position = updates.position;
+            if (updates.deparment !== undefined) body.deparment = updates.deparment;
+            if (updates.company !== undefined) body.company = updates.company;
+
             await usersApi.update(user.id, body);
-            
-            setProfile(prev => prev ? { ...prev, ...updates } : null);
+
+            setProfile((prev) => {
+                if (!prev) return null;
+                const next: UserProfile = { ...prev, ...updates } as UserProfile;
+                if (updates.full_name !== undefined) {
+                    const fullName = updates.full_name.trim();
+                    const [first, ...rest] = fullName.split(/\s+/);
+                    next.full_name = fullName;
+                    next.name = first ?? prev.name;
+                    next.lastName = rest.join(' ') || '';
+                }
+                if (updates.deparment !== undefined) {
+                    next.deparment = updates.deparment;
+                    next.department = updates.deparment || undefined;
+                }
+                return next;
+            });
             return { error: null };
         } catch (err) {
             console.error('Error updating profile:', err);

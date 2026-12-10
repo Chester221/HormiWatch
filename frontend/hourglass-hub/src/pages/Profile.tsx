@@ -8,12 +8,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Mail, UserRound, ShieldCheck, LifeBuoy, Save, CheckCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { usersApi } from "@/lib/api";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 
 export default function Profile() {
-    const { user, profile, updateProfile, isManager, refreshProfile } = useAuth();
+    const { user, profile, updateProfile, isManager } = useAuth();
 
     const [fullName, setFullName] = useState("");
     const [idCard, setIdCard] = useState("");
@@ -46,7 +45,7 @@ export default function Profile() {
 
     const avatarUrl = profile?.avatar_url || profile?.profilePicture || undefined;
 
-    // Guardar cambios del perfil
+    // Guardar cambios del perfil (una sola petición, sin recargar sesión)
     const handleSaveProfile = async () => {
         if (!fullName.trim()) {
             toast.error("El nombre no puede estar vacío");
@@ -56,25 +55,18 @@ export default function Profile() {
         setIsSaving(true);
 
         try {
-            const { error } = await updateProfile({ full_name: fullName.trim() });
+            const { error } = await updateProfile({
+                full_name: fullName.trim(),
+                idCard: idCard.trim() || null,
+                position: position.trim() || null,
+                deparment: department.trim() || null,
+                company: company.trim() || null,
+            });
 
             if (error) {
                 toast.error(`Error al guardar: ${error.message}`);
             } else {
-                if (user?.id) {
-                    try {
-                        await usersApi.update(user.id, {
-                            idCard: idCard.trim() || null,
-                            position: position.trim() || null,
-                            deparment: department.trim() || null,
-                            company: company.trim() || null,
-                        });
-                    } catch (e: any) {
-                        toast.error(`Error al guardar datos del perfil: ${e?.message || "desconocido"}`);
-                    }
-                }
-                await refreshProfile();
-                toast.success("Perfil actualizado correctamente");
+                toast.success("Datos del perfil actualizados correctamente");
             }
         } catch (error: any) {
             toast.error(`Error: ${error.message}`);
