@@ -5,15 +5,20 @@ import { MetricCardMG } from "@/components/DashboardMG/MetricCardMG";
 import { ProjectsAtRisk } from "@/components/DashboardMG/ProjectsAtRisk";
 import { TopTechnicians } from "@/components/DashboardMG/TopTechnicians";
 import { HoursByClient } from "@/components/DashboardMG/HoursByClient";
-import { TaskStatus } from "@/components/DashboardMG/TaskStatus";
 import { ServicesUsage } from "@/components/DashboardMG/ServicesUsage";
-import { HoursEvolutionChart } from "@/components/DashboardMG/HoursEvolutionChart";
-import { HoursByDayChart } from "@/components/DashboardMG/HoursByDayChart";
 import { QuickMetrics } from "@/components/DashboardMG/QuickMetrics";
+import { LazyVisible } from "@/components/common/LazyVisible";
 
 const HoursEvolutionChart = lazy(() => import("@/components/DashboardMG/HoursEvolutionChart").then(m => ({ default: m.HoursEvolutionChart })));
 const HoursByDayChart = lazy(() => import("@/components/DashboardMG/HoursByDayChart").then(m => ({ default: m.HoursByDayChart })));
 const TaskStatus = lazy(() => import("@/components/DashboardMG/TaskStatus").then(m => ({ default: m.TaskStatus })));
+
+const ClientDetailsModal = lazy(() => import("@/components/clients/ClientDetailsModal"));
+const AllClientsModal = lazy(() => import("@/components/clients/AllClientsModal"));
+const CreateTaskModal = lazy(() => import("@/components/tasks/CreateTaskModal").then(m => ({ default: m.CreateTaskModal })));
+const CreateProjectModal = lazy(() => import("@/components/projects/CreateProjectModal").then(m => ({ default: m.CreateProjectModal })));
+const ManageMemberModal = lazy(() => import("@/components/team/ManageMemberModal").then(m => ({ default: m.ManageMemberModal })));
+const CreateServiceModal = lazy(() => import("@/components/services/CreateServiceModal").then(m => ({ default: m.CreateServiceModal })));
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,13 +32,6 @@ import { useClientsWithContacts } from "@/hooks/useClientes";
 import { useServices } from "@/hooks/useServices";
 import { useTechnicians } from "@/hooks/useTeamMembers";
 import { motion } from "framer-motion";
-
-import ClientDetailsModal from "@/components/clients/ClientDetailsModal";
-import AllClientsModal from "@/components/clients/AllClientsModal";
-import { CreateTaskModal } from "@/components/tasks/CreateTaskModal";
-import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
-import { ManageMemberModal } from "@/components/team/ManageMemberModal";
-import { CreateServiceModal } from "@/components/services/CreateServiceModal";
 import { taskDate, taskHours } from "@/lib/dashboardUtils";
 
 // ============================================
@@ -271,76 +269,107 @@ const DashboardMG = () => {
       </div>
 
       {/* ═══════ QUICK METRICS ═══════ */}
-      <div className="mb-6">
+      <LazyVisible
+        className="mb-6"
+        placeholder={<div className="h-[120px] rounded-xl border border-border/50 bg-card animate-pulse" />}
+      >
         <QuickMetrics
           tasks={tasks}
           projects={projects}
           technicians={technicians}
         />
-      </div>
+      </LazyVisible>
 
       {/* ═══════ SERVICIOS MÁS USADOS + HORAS POR CLIENTE (1/3) + HORAS POR DÍA (2/3) ═══════ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <div className="lg:col-span-1 space-y-6">
-          <ServicesUsage tasks={tasks} services={services} projects={projects} />
-          <HoursByClient tasks={tasks} projects={projects} clients={clients} />
+      <LazyVisible placeholder={<div className="mb-6 h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div className="lg:col-span-1 space-y-6">
+            <ServicesUsage tasks={tasks} services={services} projects={projects} />
+            <HoursByClient tasks={tasks} projects={projects} clients={clients} />
+          </div>
+          <div className="lg:col-span-2">
+            <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+              <HoursByDayChart tasks={tasks} />
+            </Suspense>
+          </div>
         </div>
-        <div className="lg:col-span-2">
-          <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
-            <HoursByDayChart tasks={tasks} />
-          </Suspense>
-        </div>
-      </div>
+      </LazyVisible>
 
       {/* ═══════ PROYECTOS EN RIESGO + ESTADO DE TAREAS ═══════ */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ProjectsAtRisk projects={projects} tasks={tasks} />
-        <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
-          <TaskStatus tasks={tasks} />
-        </Suspense>
-      </div>
+      <LazyVisible placeholder={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <ProjectsAtRisk projects={projects} tasks={tasks} />
+          <Suspense fallback={<div className="h-[320px] rounded-xl border border-border/50 bg-card animate-pulse" />}>
+            <TaskStatus tasks={tasks} />
+          </Suspense>
+        </div>
+      </LazyVisible>
 
       {/* ═══════ MODALES ═══════ */}
-      <ClientDetailsModal
-        client={selectedClient}
-        open={clientModalOpen}
-        onOpenChange={setClientModalOpen}
-        clients={clients}
-        projects={projects}
-        tasks={tasks}
-      />
-      <AllClientsModal
-        open={allClientsModalOpen}
-        onOpenChange={setAllClientsModalOpen}
-        clients={[]}
-        onViewClient={handleViewClient}
-        totalClientHours={1}
-        maxClientHours={1}
-      />
-      <CreateTaskModal
-        open={createTaskModalOpen}
-        onOpenChange={setCreateTaskModalOpen}
-        projects={projects}
-        services={services}
-        onSuccess={() => setCreateTaskModalOpen(false)}
-      />
-      <CreateProjectModal
-        open={createProjectModalOpen}
-        onOpenChange={setCreateProjectModalOpen}
-        onSuccess={() => {
-          setCreateProjectModalOpen(false);
-        }}
-      />
-      <ManageMemberModal
-        open={manageMemberModalOpen}
-        onOpenChange={setManageMemberModalOpen}
-        onSuccess={() => setManageMemberModalOpen(false)}
-      />
-      <CreateServiceModal
-        open={createServiceModalOpen}
-        onOpenChange={setCreateServiceModalOpen}
-        onSuccess={() => setCreateServiceModalOpen(false)}
-      />
+      {clientModalOpen && (
+        <Suspense fallback={null}>
+          <ClientDetailsModal
+            client={selectedClient}
+            open={clientModalOpen}
+            onOpenChange={setClientModalOpen}
+            clients={clients}
+            projects={projects}
+            tasks={tasks}
+          />
+        </Suspense>
+      )}
+      {allClientsModalOpen && (
+        <Suspense fallback={null}>
+          <AllClientsModal
+            open={allClientsModalOpen}
+            onOpenChange={setAllClientsModalOpen}
+            clients={[]}
+            onViewClient={handleViewClient}
+            totalClientHours={1}
+            maxClientHours={1}
+          />
+        </Suspense>
+      )}
+      {createTaskModalOpen && (
+        <Suspense fallback={null}>
+          <CreateTaskModal
+            open={createTaskModalOpen}
+            onOpenChange={setCreateTaskModalOpen}
+            projects={projects}
+            services={services}
+            onSuccess={() => setCreateTaskModalOpen(false)}
+          />
+        </Suspense>
+      )}
+      {createProjectModalOpen && (
+        <Suspense fallback={null}>
+          <CreateProjectModal
+            open={createProjectModalOpen}
+            onOpenChange={setCreateProjectModalOpen}
+            onSuccess={() => {
+              setCreateProjectModalOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
+      {manageMemberModalOpen && (
+        <Suspense fallback={null}>
+          <ManageMemberModal
+            open={manageMemberModalOpen}
+            onOpenChange={setManageMemberModalOpen}
+            onSuccess={() => setManageMemberModalOpen(false)}
+          />
+        </Suspense>
+      )}
+      {createServiceModalOpen && (
+        <Suspense fallback={null}>
+          <CreateServiceModal
+            open={createServiceModalOpen}
+            onOpenChange={setCreateServiceModalOpen}
+            onSuccess={() => setCreateServiceModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </DashboardLayout>
   );
 };
